@@ -35,6 +35,21 @@ La respuesta es HTTP 200 con el cuerpo:
 {"status": "healthy", "service": "agen-simulator"}
 ```
 
+## Agentes simulados
+
+Cinco agentes lógicos estáticos (sin modelos reales). La latencia de cada
+invocación es dinámica: `base_latency_ms` ± 50 %.
+
+```bash
+curl http://127.0.0.1:8000/agentes
+curl -X POST http://127.0.0.1:8000/agentes/agent-support-0001/invoke \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "hola", "test_request_id": "req-001"}'
+```
+
+`test_request_id` es opcional; si falta se genera un UUID. Un agente
+inexistente devuelve 404.
+
 ## Ejecutar las pruebas
 
 Con el entorno virtual activado:
