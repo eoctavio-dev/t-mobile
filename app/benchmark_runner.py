@@ -16,8 +16,6 @@ from app.agents import AGENTS
 from app.dataset_exporter import SCALING_COLUMNS, export_datasets, write_scaling
 from app.synthetic_generator import SyntheticPrompt, SyntheticPromptFactory
 
-DATASET_DIR = Path("datasets")
-
 
 class MatrixConfig(BaseModel):
     runs: int = Field(3, ge=1, le=10)
@@ -249,12 +247,14 @@ async def run_matrix(
                         }
                     )
 
-    files = export_datasets(request_rows, summary_rows, output_dir or DATASET_DIR)
+    files = export_datasets(request_rows, summary_rows, output_dir)
     ranking = rank(request_rows)
     return {
         "config": config.model_dump(),
         "total_requests": len(request_rows),
         "files": files,
+        "request_rows": request_rows,
+        "summary_rows": summary_rows,
         "ranking": ranking,
         "recommended_combination": ranking[0]["combination_id"],
     }
@@ -265,6 +265,7 @@ async def run_scaling(
 ) -> dict[str, object]:
     """Barrido agentes x concurrencia por combinación, con cuotas simuladas."""
     rows_out: list[dict[str, object]] = []
+    request_rows: list[dict[str, object]] = []
     strategies.apply_quotas(strategies.Quotas(**config.quotas.model_dump()))
     transport = httpx.ASGITransport(app=app)
     try:
@@ -292,6 +293,14 @@ async def run_scaling(
                                 1,
                                 concurrency,
                             )
+                            request_rows.extend(
+                                {
+                                    **row,
+                                    "agents": len(AGENTS),
+                                    "concurrency": concurrency,
+                                }
+                                for row in rows
+                            )
                             logging_name, otel_name = combo_id.split("+")
                             rows_out.append(
                                 {
@@ -307,10 +316,12 @@ async def run_scaling(
         agent_registry.unregister_virtual()
         strategies.reset_quotas()
 
-    path = write_scaling(rows_out, output_dir or DATASET_DIR)
+    path = write_scaling(rows_out, output_dir)
     return {
         "config": config.model_dump(),
         "scaling_csv": path,
         "rows": rows_out,
+        "request_rows": request_rows,
+        "summary_rows": rows_out,
         "columns": SCALING_COLUMNS,
     }

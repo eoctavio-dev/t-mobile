@@ -72,6 +72,7 @@ class SettingsTests(unittest.TestCase):
     def test_defaults_and_overrides(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(settings.telemetry_backend(), "memory")
+            self.assertTrue(settings.enable_cloud_trace())
             self.assertEqual(settings.otel_service_name(), "agent-observability-lab")
             self.assertEqual(settings.gcp_project_id(), "lab")
         env = {"TELEMETRY_BACKEND": " GCP ", "GCP_PROJECT_ID": "p1"}
@@ -79,8 +80,33 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(settings.telemetry_backend(), "gcp")
             self.assertEqual(settings.gcp_project_id(), "p1")
 
+    def test_invalid_cloud_trace_flag_fails_explicitly(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"ENABLE_CLOUD_TRACE": "maybe"}),
+            self.assertRaisesRegex(ValueError, "ENABLE_CLOUD_TRACE"),
+        ):
+            settings.enable_cloud_trace()
+
 
 class TracerFactoryTests(unittest.TestCase):
+    def test_gcp_cloud_trace_can_be_disabled(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"ENABLE_CLOUD_TRACE": "false"}),
+            mock.patch(
+                "opentelemetry.exporter.cloud_trace.CloudTraceSpanExporter"
+            ) as cloud_exporter,
+            self.assertLogs(telemetry.fallback_logger, level="WARNING") as captured,
+        ):
+            provider, exporter = telemetry.build_tracer_provider("gcp", "p", "svc")
+        self.addCleanup(provider.shutdown)
+        processor = provider._active_span_processor._span_processors[0]
+        self.assertIs(processor.span_exporter, exporter)
+        with provider.get_tracer("test").start_as_current_span("sandbox"):
+            pass
+        self.assertEqual(exporter.get_finished_spans()[0].name, "sandbox")
+        cloud_exporter.assert_not_called()
+        self.assertIn("disabled", captured.output[0])
+
     def test_memory_backend_uses_in_memory_exporter(self) -> None:
         provider, exporter = telemetry.build_tracer_provider("memory", "p", "svc")
         processors = provider._active_span_processor._span_processors

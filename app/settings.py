@@ -10,6 +10,13 @@ def telemetry_backend() -> str:
     return os.getenv("TELEMETRY_BACKEND", "memory").strip().lower() or "memory"
 
 
+def enable_cloud_trace() -> bool:
+    value = os.getenv("ENABLE_CLOUD_TRACE", "true").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("ENABLE_CLOUD_TRACE must be true or false")
+    return value == "true"
+
+
 def gcp_project_id() -> str:
     return os.getenv("GCP_PROJECT_ID") or DEFAULT_PROJECT_ID
 

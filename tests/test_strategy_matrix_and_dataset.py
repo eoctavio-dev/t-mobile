@@ -1,6 +1,7 @@
 import asyncio
 import csv
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -181,16 +182,35 @@ class DatasetTests(unittest.IsolatedAsyncioTestCase):
             client = httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app), base_url="http://testserver"
             )
-            with mock.patch.object(benchmark_runner, "DATASET_DIR", Path(tmp)):
+            with mock.patch.dict(os.environ, {"DATASET_DIR": tmp}):
                 async with client:
                     response = await client.post(
                         "/benchmark/matrix", json={"runs": 1, "requests_per_run": 5}
                     )
                     default = await client.post("/benchmark/matrix", json={"runs": 0})
             self.assertTrue((Path(tmp) / "summary_dataset.csv").exists())
+            request_rows = [
+                json.loads(line)
+                for line in (Path(tmp) / "requests_dataset.jsonl")
+                .read_text()
+                .splitlines()
+            ]
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json()["ranking"]), 9)
+        body = response.json()
+        self.assertEqual(len(body["ranking"]), 9)
+        self.assertEqual(body["request_rows"], request_rows)
+        self.assertEqual(len(body["summary_rows"]), 9)
         self.assertEqual(default.status_code, 422)
+
+    def test_dataset_default_and_override(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(dataset_exporter._output_dir(None), Path("/tmp/datasets"))
+        with mock.patch.dict(os.environ, {"DATASET_DIR": "/tmp/custom"}):
+            self.assertEqual(dataset_exporter._output_dir(None), Path("/tmp/custom"))
+            self.assertEqual(
+                dataset_exporter._output_dir(Path("/tmp/explicit")),
+                Path("/tmp/explicit"),
+            )
 
 
 class ScalingAndHopsTests(unittest.IsolatedAsyncioTestCase):
@@ -286,7 +306,7 @@ class ScalingAndHopsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_scaling_endpoint_exports_csv(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(benchmark_runner, "DATASET_DIR", Path(tmp)):
+            with mock.patch.dict(os.environ, {"DATASET_DIR": tmp}):
                 response = await self.client.post(
                     "/benchmark/scaling",
                     json={"agent_counts": [10], "concurrencies": [5], "seed": 1},
@@ -296,6 +316,15 @@ class ScalingAndHopsTests(unittest.IsolatedAsyncioTestCase):
                 )
             self.assertTrue((Path(tmp) / "scaling_dataset.csv").exists())
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json()["rows"]), 9)
+        body = response.json()
+        self.assertEqual(len(body["rows"]), 9)
+        self.assertEqual(body["summary_rows"], body["rows"])
+        self.assertEqual(len(body["request_rows"]), 9 * 40)
+        self.assertTrue(
+            all(
+                row["agents"] == 10 and row["concurrency"] == 5
+                for row in body["request_rows"]
+            )
+        )
         self.assertEqual(bad.status_code, 422)
         self.assertEqual(len(AGENTS), 5)
