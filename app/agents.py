@@ -45,3 +45,18 @@ AGENTS: dict[str, AgentProfile] = {
         ),
     )
 }
+
+
+def register_virtual(count: int) -> list[str]:
+    """Registra agentes virtuales (clones de los perfiles base) hasta tener `count`."""
+    base = [a for a in AGENTS.values() if not a.agent_id.startswith("virtual-")]
+    for index in range(max(0, count - len(base))):
+        template = base[index % len(base)]
+        virtual_id = f"virtual-{template.team_id}-{index:05d}"
+        AGENTS[virtual_id] = template.model_copy(update={"agent_id": virtual_id})
+    return [a.agent_id for a in AGENTS.values()]
+
+
+def unregister_virtual() -> None:
+    for agent_id in [i for i in AGENTS if i.startswith("virtual-")]:
+        del AGENTS[agent_id]

@@ -34,6 +34,22 @@ SUMMARY_COLUMNS = [
     "p95_ms",
     "p99_ms",
 ]
+SCALING_COLUMNS = [
+    "agents",
+    "concurrency",
+    "combination_id",
+    "logging_strategy",
+    "otel_strategy",
+    "requests",
+    "success_rate_pct",
+    "error_429_pct",
+    "error_507_pct",
+    "e2e_correlation_pct",
+    "pii_leak_pct",
+    "p50_ms",
+    "p95_ms",
+    "p99_ms",
+]
 
 
 def _write_csv(path: Path, columns: list[str], rows: list[dict[str, object]]) -> None:
@@ -60,3 +76,10 @@ def export_datasets(
         for row in request_rows:
             handle.write(json.dumps(row) + "\n")
     return {name: str(path) for name, path in paths.items()}
+
+
+def write_scaling(rows: list[dict[str, object]], output_dir: Path) -> str:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / "scaling_dataset.csv"
+    _write_csv(path, SCALING_COLUMNS, rows)
+    return str(path)

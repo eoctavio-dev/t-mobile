@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix
+.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -28,3 +28,6 @@ benchmark:
 
 benchmark-matrix:
 	$(PYTHON) scripts/benchmark_matrix.py
+
+benchmark-scaling:
+	$(PYTHON) scripts/benchmark_scaling.py

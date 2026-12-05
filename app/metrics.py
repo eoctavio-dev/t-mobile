@@ -21,12 +21,13 @@ duration_histogram = None
 requests_counter = None
 loss_counter = None
 inflight_counter = None
+tool_histogram = None
 
 
 def configure() -> None:
     """(Re)crea el MeterProvider y los instrumentos; también sirve para reiniciar."""
     global reader, duration_histogram, requests_counter, loss_counter
-    global inflight_counter
+    global inflight_counter, tool_histogram
     reader = InMemoryMetricReader()
     provider = MeterProvider(
         resource=Resource.create({"service.name": SERVICE_NAME}),
@@ -42,6 +43,11 @@ def configure() -> None:
     requests_counter = meter.create_counter("agent.requests.total")
     loss_counter = meter.create_counter("agent.telemetry.loss_total")
     inflight_counter = meter.create_up_down_counter("agent.inflight.requests")
+    tool_histogram = meter.create_histogram(
+        "agent.mcp.tool.duration_ms",
+        unit="ms",
+        explicit_bucket_boundaries_advisory=BUCKET_BOUNDS_MS,
+    )
 
 
 def status_class(http_status: int) -> str:
@@ -66,6 +72,15 @@ def record_request(
             "arch_pattern": arch_pattern,
             "http_status": http_status,
         },
+    )
+
+
+def record_tool(
+    *, tool_name: str, arch_pattern: str, latency_ms: float, had_spike: bool
+) -> None:
+    tool_histogram.record(
+        latency_ms,
+        {"tool_name": tool_name, "arch_pattern": arch_pattern, "had_spike": had_spike},
     )
 
 
@@ -118,6 +133,7 @@ def summary() -> dict[str, dict[str, object]]:
             "errors": 0,
             "telemetry_loss": {reason: 0 for reason in LOSS_REASONS},
             "inflight": 0,
+            "tools": {},
         }
     )
     buckets: dict[str, list[int]] = {}
@@ -142,6 +158,24 @@ def summary() -> dict[str, dict[str, object]]:
         merged = buckets.setdefault(pattern, [0] * len(point.bucket_counts))
         for index, count in enumerate(point.bucket_counts):
             merged[index] += count
+
+    tool_buckets: dict[tuple[str, str], list[int]] = {}
+    for point in _points("agent.mcp.tool.duration_ms"):
+        pattern = str(point.attributes["arch_pattern"])
+        tool = str(point.attributes["tool_name"])
+        merged = tool_buckets.setdefault(
+            (pattern, tool), [0] * len(point.bucket_counts)
+        )
+        for index, count in enumerate(point.bucket_counts):
+            merged[index] += count
+        stats = patterns[pattern]["tools"].setdefault(tool, {"calls": 0, "spikes": 0})
+        stats["calls"] += point.count
+        if point.attributes["had_spike"]:
+            stats["spikes"] += point.count
+    for (pattern, tool), counts in tool_buckets.items():
+        patterns[pattern]["tools"][tool]["p95_ms"] = round(
+            percentile(BUCKET_BOUNDS_MS, counts, 0.95), 2
+        )
 
     for pattern, entry in patterns.items():
         counts = buckets.get(pattern, [0] * (len(BUCKET_BOUNDS_MS) + 1))
