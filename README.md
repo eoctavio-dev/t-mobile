@@ -50,11 +50,30 @@ curl -X POST http://127.0.0.1:8000/agentes/agent-support-0001/invoke \
 `test_request_id` es opcional; si falta se genera un UUID. Un agente
 inexistente devuelve 404.
 
+## Comandos make
+
+Con el entorno virtual activado (`source .venv/bin/activate`):
+
+| Comando             | Propósito                                                                      |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `make install`      | Instala `requirements.txt` y `requirements-dev.txt`.                           |
+| `make run`          | Levanta el servicio con uvicorn en `http://127.0.0.1:8080`.                    |
+| `make test`         | Ejecuta todas las pruebas unitarias.                                           |
+| `make coverage`     | Ejecuta las pruebas con cobertura de ramas; falla si el total es menor a 90 %. |
+| `make lint`         | Valida el código con `ruff check .`.                                           |
+| `make format-check` | Valida el formato con `ruff format --check .` sin modificar archivos.          |
+| `make verify`       | Ejecuta en secuencia `lint`, `format-check`, `test` y `coverage`.              |
+
+El workflow [CI](.github/workflows/ci.yml) ejecuta `make install` y
+`make verify` en cada pull request y push hacia `main`. Para bloquear el merge
+ante un fallo, marca el check `verify` como requerido en la protección de la
+rama `main`.
+
 ## Ejecutar las pruebas
 
 Con el entorno virtual activado:
 
 ```bash
-python -m pip install -r requirements-dev.txt
-python -m unittest discover -s tests
+make install
+make test
 ```
