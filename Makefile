@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke
+.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy
 
 IMAGE ?= agent-observability-lab:local
 
@@ -45,3 +45,12 @@ docker-smoke: docker-build
 		sleep 1; \
 	done; \
 	docker logs agent-lab-smoke; docker stop agent-lab-smoke >/dev/null; exit 1
+
+deploy:
+	./scripts/gcp_lifecycle.sh deploy
+
+update:
+	./scripts/gcp_lifecycle.sh update
+
+destroy:
+	./scripts/gcp_lifecycle.sh destroy

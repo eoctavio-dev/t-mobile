@@ -223,6 +223,57 @@ docker run --rm -p 8080:8080 -e TELEMETRY_BACKEND=memory agent-observability-lab
 
 Esta etapa no despliega nada en GCP.
 
+## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
+
+La infraestructura vive en [infra/terraform/](infra/terraform) y se opera con
+`scripts/gcp_lifecycle.sh` (requiere `gcloud` y `terraform`; `DRY_RUN=1` solo
+imprime los comandos). Variables: `PROJECT_ID` (default `t-mobile-geap-sbox`) y
+`REGION` (default `us-central1`).
+
+| Comando        | Acción                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| `make deploy`  | Valida `gcloud auth`, `terraform init`, crea APIs y Artifact Registry, construye la imagen con `gcloud builds submit` y aplica toda la topología. |
+| `make update`  | Construye una imagen con tag `timestamp-gitsha` y aplica `-var image_tag=<tag>`; BigQuery y Pub/Sub no se recrean. |
+| `make destroy` | Pide confirmación (o `--force`), `terraform destroy` y verifica que no quede el servicio Cloud Run. |
+
+Recursos creados:
+
+```text
+GitHub Actions --OIDC/WIF--> sa-github-deployer
+Cliente -> API Gateway (sa-agent-lab-gateway) -> Cloud Run agent-observability-service
+                                                   (sa-agent-lab-runtime, TELEMETRY_BACKEND=gcp)
+   Cloud Run -> Cloud Trace / Monitoring / Cloud Logging
+   Cloud Logging --sink--> Log Bucket tmo-governance-logs --> view-payments|network|cyber|support
+   Pub/Sub agent-telemetry-events --(bigquery_config)--> BigQuery telemetry_lab.simulation_traces
+        \--> dead letter: agent-telemetry-dlq
+Artifact Registry agent-lab (imágenes Docker)
+```
+
+Vincular el repositorio con GCP mediante Workload Identity Federation (sin llaves JSON):
+
+1. Primer despliegue local con tus credenciales: `gcloud auth login`,
+   `gcloud auth application-default login` y `make deploy` (crea el pool, el
+   provider OIDC y `sa-github-deployer`). El provider solo acepta tokens de
+   `var.github_repo` (`eoctavio-dev/t-mobile` por defecto).
+2. Lee los outputs: `terraform -chdir=infra/terraform output workload_identity_provider`
+   y `... output github_deployer_service_account`.
+3. En GitHub crea el entorno `sandbox` (Settings > Environments) y añade los
+   secrets `WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT` con esos valores.
+4. Ejecuta el workflow manual **Deploy GCP** (Actions) eligiendo `deploy`,
+   `update` o `destroy`.
+
+Notas: el estado de Terraform es remoto (`infra/terraform/backend.tf`, bucket
+GCS `t-mobile-geap-sbox-tfstate`, prefijo `terraform/state`). El bucket debe
+existir antes del primer `make deploy` (se crea fuera de Terraform, p. ej.
+`gcloud storage buckets create gs://t-mobile-geap-sbox-tfstate --location=us-central1
+--uniform-bucket-level-access` y `gcloud storage buckets update --versioning`
+sobre el mismo bucket) y quien ejecute Terraform necesita acceso a él; así
+`update` y `destroy` funcionan también desde GitHub Actions. El API Gateway es
+público (sin API key) y Cloud Run solo acepta a `sa-agent-lab-gateway`. Los
+Log Buckets de Cloud Logging reservan su nombre unos días tras destruirse.
+Validación sin nube: `terraform -chdir=infra/terraform init -backend=false &&
+terraform -chdir=infra/terraform validate`.
+
 ## Ejecutar las pruebas
 
 Con el entorno virtual activado:
