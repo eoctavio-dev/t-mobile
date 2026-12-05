@@ -6,6 +6,7 @@ import uuid
 
 from fastapi import FastAPI, HTTPException, Request
 from opentelemetry import context as otel_context
+from opentelemetry import trace
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract, inject
 
@@ -53,6 +54,15 @@ async def benchmark_matrix(
     )
 
 
+@app.post("/benchmark/scaling")
+async def benchmark_scaling(
+    config: benchmark_runner.ScalingConfig | None = None,
+) -> dict[str, object]:
+    return await benchmark_runner.run_scaling(
+        app, config or benchmark_runner.ScalingConfig()
+    )
+
+
 @app.post("/agentes/{agent_id}/invoke")
 async def invoke_agent(
     agent_id: str, request: AgentRequest, http_request: Request
@@ -74,7 +84,7 @@ async def invoke_agent(
         )
 
     started = time.perf_counter()
-    status = combo.logging.admit()
+    status = combo.logging.admit(profile.agent_id)
     if status is not None:
         metrics.record_request(
             team_id=profile.team_id,
@@ -129,6 +139,19 @@ async def _execute(
             reason="broken_trace_context",
         )
 
+    # Saltos previos al agente: el contexto solo viaja si W3C está intacto.
+    for hop in ("gateway.route", "model_armor.screen"):
+        with telemetry.tracer.start_as_current_span(
+            hop, context=parent_context
+        ) as hop_span:
+            hop_span.set_attribute("agent.id", profile.agent_id)
+            if otel.propagate_to_agent:
+                parent_context = trace.set_span_in_context(hop_span)
+            else:
+                parent_context = Context()
+
+    structured = otel.structured_logs and combo.logging.local_dlp
+
     with telemetry.tracer.start_as_current_span(
         "agent.invoke", context=parent_context
     ) as agent_span:
@@ -153,7 +176,7 @@ async def _execute(
             trace_id=trace_id,
             span_id=span_id,
         )
-        if not otel.structured_logs:
+        if not structured:
             log_payload = dlp.strip_correlation(log_payload)
             metrics.record_loss(
                 team_id=profile.team_id,
@@ -178,11 +201,14 @@ async def _execute(
                 profile=profile,
                 prompt=request.prompt,
                 headers=outbound_headers,
-                structured_logs=otel.structured_logs,
+                structured_logs=structured,
+                arch_pattern=combo.label,
             )
             tools_executed.append(ToolResult(**result))
             trace_id = str(result["trace_id"])
             span_id = str(result["span_id"])
+
+    await combo.logging.dlp_stage(1 + len(plan.commands))
 
     return AgentResponse(
         agent_id=profile.agent_id,

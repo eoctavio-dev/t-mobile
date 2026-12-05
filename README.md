@@ -143,7 +143,7 @@ Dos ejes ortogonales (`app/strategies.py`), elegibles con las cabeceras
 
 | Eje A (`X-Logging-Strategy`) | Comportamiento                                                  |
 | ---------------------------- | --------------------------------------------------------------- |
-| `centralized_sinks`          | DLP central con semáforo (429) y límite de Log Sinks (507).     |
+| `centralized_sinks`          | DLP central *después* de formatear el log (`jsonPayload` -> `textPayload`, sin trace/spanId), cola con semáforo (429) y Log Sinks (507). |
 | `decentralized_sinks`        | DLP local, pero Log Sinks con cuota (507).                      |
 | `hybrid_log_views`           | DLP local pre-logger y Log Views por `agent_id`/`team_id`.      |
 
@@ -171,6 +171,19 @@ La respuesta incluye `ranking` (menor `pii_leak_pct`, mayor éxito, mayor
 correlación, menor P95/P99) y `recommended_combination`. Los percentiles se
 calculan sobre peticiones exitosas; `e2e_correlation_pct` cuenta como no
 correlacionadas las rechazadas.
+
+### Escalado, cuotas y saltos (v0.06.01)
+
+- Saltos `gateway.route` -> `model_armor.screen` -> `agent.invoke` -> `mcp.tool.*`
+  encadenados en la misma traza solo si la estrategia propaga W3C.
+- `Quotas` (`app/strategies.py`): `dlp_slots`, `dlp_queue_limit`,
+  `dlp_service_ms`, `sink_active_limit`, `sink_agent_quota`. Son **supuestos del
+  laboratorio**, no cuotas reales de GCP; los valores por defecto no limitan.
+- Métrica `agent.mcp.tool.duration_ms` por herramienta y patrón; `GET
+  /metrics/summary` incluye `tools` (llamadas, picos, P95).
+- `make benchmark-scaling` (o `POST /benchmark/scaling`) barre agentes
+  (virtuales) x concurrencia x 9 combinaciones y escribe
+  `datasets/scaling_dataset.csv`.
 
 ## Ejecutar las pruebas
 

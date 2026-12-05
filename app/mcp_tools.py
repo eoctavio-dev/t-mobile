@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from opentelemetry.propagate import extract
 
-from app import dlp, telemetry
+from app import dlp, metrics, telemetry
 from app.model import AgentProfile
 
 TOOL_CATALOG: dict[str, dict[str, object]] = {
@@ -57,6 +57,7 @@ async def run_tool(
     prompt: str,
     headers: dict[str, str],
     structured_logs: bool = True,
+    arch_pattern: str = "unspecified",
 ) -> tuple[dict[str, object], dict[str, object]]:
     """Simula una llamada MCP; devuelve (resultado, registro de log emitido).
 
@@ -91,6 +92,12 @@ async def run_tool(
             record = dlp.strip_correlation(record)
         telemetry.emit_log(record)
 
+    metrics.record_tool(
+        tool_name=tool_name,
+        arch_pattern=arch_pattern,
+        latency_ms=latency_ms,
+        had_spike=had_spike,
+    )
     result = {
         "tool": tool_name,
         "status": "success",
