@@ -50,6 +50,38 @@ curl -X POST http://127.0.0.1:8000/agentes/agent-support-0001/invoke \
 `test_request_id` es opcional; si falta se genera un UUID. Un agente
 inexistente devuelve 404.
 
+## Propagación W3C y logs correlacionados
+
+`POST /agentes/{agent_id}/invoke` propaga el contexto W3C TraceContext de
+extremo a extremo:
+
+- `app/telemetry.py` registra `TraceContextTextMapPropagator` con
+  `set_global_textmap`.
+- El span `agent.invoke` hereda el `trace_id` del header `traceparent`
+  entrante (si no llega o es inválido, se genera una traza raíz).
+- Antes de cada llamada MCP se hace `inject` del contexto activo; la
+  herramienta lo reconstruye con `extract` y su span hijo conserva el mismo
+  `trace_id`.
+- La PII (SSN y correos) se redacta antes de construir el log
+  (`app/dlp.py`), que se emite como JSON estructurado con
+  `logging.googleapis.com/trace` y `logging.googleapis.com/spanId`.
+- `telemetry_debug` reporta `trace_id`, `span_id` del span MCP,
+  `correlated` (true si coincide con el `traceparent` recibido) y
+  `structured_log`.
+
+Probar con `make run` (puerto 8080) y, en otra terminal:
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/agentes/agent-payments-0001/invoke \
+  -H "Content-Type: application/json" \
+  -H "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" \
+  -d '{"prompt": "cliente 123-45-6789 solicita saldo"}'
+```
+
+En `telemetry_debug` debe aparecer `"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"`,
+`"correlated": true` y `"structured_log": true`, con el SSN enmascarado como
+`[REDACTED_SSN]` en `log_payload`.
+
 ## Comandos make
 
 Con el entorno virtual activado (`source .venv/bin/activate`):

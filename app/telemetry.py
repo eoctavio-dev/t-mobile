@@ -1,24 +1,16 @@
+import json
 import logging
-from collections.abc import Set as AbstractSet
 
 from fastapi import FastAPI
-from opentelemetry.context import Context, get_current
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.propagate import set_global_textmap
-from opentelemetry.propagators.textmap import (
-    CarrierT,
-    Getter,
-    Setter,
-    TextMapPropagator,
-    default_getter,
-    default_setter,
-)
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 SERVICE_NAME = "agen-simulator"
 
@@ -29,41 +21,19 @@ tracer_provider = TracerProvider(
 tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
 tracer = tracer_provider.get_tracer(SERVICE_NAME)
 
-
-class NoPropagation(TextMapPropagator):
-    """Comportamiento base a diagnosticar: no hay extract/inject de `traceparent`.
-
-    Cada request entrante abre una traza nueva, aislada de la cabecera recibida.
-    """
-
-    def extract(
-        self,
-        carrier: CarrierT,
-        context: Context | None = None,
-        getter: Getter = default_getter,
-    ) -> Context:
-        return context if context is not None else get_current()
-
-    def inject(
-        self,
-        carrier: CarrierT,
-        context: Context | None = None,
-        setter: Setter = default_setter,
-    ) -> None:
-        return None
-
-    @property
-    def fields(self) -> AbstractSet[str]:
-        return set()
-
-
-set_global_textmap(NoPropagation())
+# Propagación W3C TraceContext explícita: extract/inject de `traceparent`.
+set_global_textmap(TraceContextTextMapPropagator())
 
 mcp_logger = logging.getLogger(f"{SERVICE_NAME}.mcp")
 mcp_logger.setLevel(logging.INFO)
 mcp_logger.propagate = False
 if not mcp_logger.handlers:
     mcp_logger.addHandler(logging.StreamHandler())
+
+
+def emit_log(record: dict[str, object]) -> None:
+    """Emite el registro como una línea JSON (jsonPayload)."""
+    mcp_logger.info(json.dumps(record))
 
 
 def instrument(app: FastAPI) -> None:

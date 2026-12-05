@@ -20,14 +20,18 @@ class ToolResult(BaseModel):
     status: str
     latency_ms: float
     result: dict[str, object]
+    trace_id: str
+    span_id: str
 
 
 class TelemetryDebug(BaseModel):
     trace_id: str
+    span_id: str
     incoming_traceparent: str | None
     incoming_trace_id: str | None
     correlated: bool
-    log_payload: str
+    structured_log: bool
+    log_payload: dict[str, object]
 
 
 class AgentResponse(BaseModel):
