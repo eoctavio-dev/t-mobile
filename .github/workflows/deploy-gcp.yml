@@ -1,0 +1,53 @@
+name: Deploy GCP
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Lifecycle action
+        type: choice
+        options: [deploy, update, destroy]
+        default: update
+
+permissions:
+  contents: read
+  id-token: write # necesario para Workload Identity Federation
+
+concurrency:
+  group: deploy-gcp
+  cancel-in-progress: false
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    environment: sandbox
+    env:
+      PROJECT_ID: t-mobile-geap-sbox
+      REGION: us-central1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform format and validate
+        run: |
+          terraform -chdir=infra/terraform fmt -check -recursive
+          terraform -chdir=infra/terraform init -backend=false -input=false
+          terraform -chdir=infra/terraform validate
+
+      - name: Run ${{ inputs.action }}
+        run: |
+          if [ "${{ inputs.action }}" = "destroy" ]; then
+            ./scripts/gcp_lifecycle.sh destroy --force
+          else
+            ./scripts/gcp_lifecycle.sh "${{ inputs.action }}"
+          fi

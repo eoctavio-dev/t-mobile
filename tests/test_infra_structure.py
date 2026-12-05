@@ -1,0 +1,212 @@
+import os
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+TF_DIR = ROOT / "infra" / "terraform"
+SCRIPT = ROOT / "scripts" / "gcp_lifecycle.sh"
+TF_FILES = [
+    "versions.tf",
+    "variables.tf",
+    "apis.tf",
+    "iam_wif.tf",
+    "storage_and_messaging.tf",
+    "logging_views.tf",
+    "compute_and_gateway.tf",
+    "outputs.tf",
+    "backend.tf",
+]
+
+
+def tf_text(name: str) -> str:
+    return (TF_DIR / name).read_text()
+
+
+def balanced(text: str) -> bool:
+    """Llaves/corchetes/paréntesis balanceados, ignorando cadenas."""
+    stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
+    stripped = re.sub(r"#.*", "", stripped)
+    return all(stripped.count(a) == stripped.count(b) for a, b in ("{}", "[]", "()"))
+
+
+class TerraformStructureTests(unittest.TestCase):
+    def test_all_terraform_files_exist_and_are_balanced(self) -> None:
+        for name in TF_FILES:
+            with self.subTest(name):
+                self.assertTrue((TF_DIR / name).is_file())
+                self.assertTrue(balanced(tf_text(name)))
+
+    def test_state_is_stored_in_the_gcs_bucket(self) -> None:
+        text = tf_text("backend.tf")
+        self.assertIn('backend "gcs"', text)
+        self.assertIn('bucket = "t-mobile-geap-sbox-tfstate"', text)
+        self.assertIn('prefix = "terraform/state"', text)
+
+    def test_variable_defaults(self) -> None:
+        text = tf_text("variables.tf")
+        for variable, default in {
+            "project_id": "t-mobile-geap-sbox",
+            "region": "us-central1",
+            "image_tag": "latest",
+            "environment": "lab",
+        }.items():
+            self.assertRegex(
+                text,
+                rf'variable "{variable}" \{{[^}}]*default\s*=\s*"{default}"',
+            )
+        self.assertIn('variable "github_repo"', text)
+
+    def test_required_apis_are_enabled(self) -> None:
+        text = tf_text("apis.tf")
+        for api in (
+            "run",
+            "apigateway",
+            "pubsub",
+            "bigquery",
+            "logging",
+            "monitoring",
+            "cloudtrace",
+            "artifactregistry",
+            "iamcredentials",
+        ):
+            self.assertIn(f'"{api}.googleapis.com"', text)
+
+    def test_bigquery_is_destroyable_and_partitioned(self) -> None:
+        text = tf_text("storage_and_messaging.tf")
+        self.assertRegex(text, r"delete_contents_on_destroy\s*=\s*true")
+        self.assertRegex(text, r"deletion_protection\s*=\s*false")
+        self.assertIn("time_partitioning", text)
+        for column in (
+            "simulation_run_id",
+            "combination_id",
+            "scale_step",
+            "client_trace_id",
+            "agent_trace_id",
+            "mcp_trace_id",
+            "hop_lost_at",
+            "e2e_latency_ms",
+            "bq_ingest_latency_ms",
+            "http_status",
+            "pii_leaked",
+        ):
+            self.assertIn(f'name = "{column}"', text)
+        self.assertIn("bigquery_config", text)
+        self.assertIn("agent-telemetry-dlq", text)
+
+    def test_runtime_service_account_is_least_privilege_and_wif_has_no_keys(
+        self,
+    ) -> None:
+        text = tf_text("iam_wif.tf")
+        for role in (
+            "roles/cloudtrace.agent",
+            "roles/monitoring.metricWriter",
+            "roles/logging.logWriter",
+            "roles/pubsub.publisher",
+            "roles/bigquery.dataEditor",
+        ):
+            self.assertIn(f'"{role}"', text)
+        self.assertIn("sa-agent-lab-runtime", text)
+        self.assertIn("sa-github-deployer", text)
+        self.assertIn("google_iam_workload_identity_pool_provider", text)
+        self.assertIn("token.actions.githubusercontent.com", text)
+        self.assertIn("attribute_condition", text)
+        for name in TF_FILES:
+            self.assertNotIn("google_service_account_key", tf_text(name))
+
+    def test_log_views_and_cloud_run_configuration(self) -> None:
+        views = tf_text("logging_views.tf")
+        self.assertIn("tmo-governance-logs", views)
+        for view in ("view-payments", "view-network", "view-cyber", "view-support"):
+            self.assertIn(f'"{view}"', views)
+        self.assertIn("jsonPayload.agent_id", views)
+        compute = tf_text("compute_and_gateway.tf")
+        self.assertIn("agent-observability-service", compute)
+        self.assertIn('value = "gcp"', compute)
+        self.assertIn("google_api_gateway_gateway", compute)
+        outputs = tf_text("outputs.tf")
+        for output in (
+            "cloud_run_url",
+            "api_gateway_url",
+            "bigquery_table",
+            "pubsub_topic",
+            "workload_identity_provider",
+        ):
+            self.assertIn(f'output "{output}"', outputs)
+
+    def test_openapi_is_valid_yaml_routing_to_cloud_run(self) -> None:
+        spec = yaml.safe_load((TF_DIR / "openapi.yaml").read_text())
+        self.assertEqual(spec["swagger"], "2.0")
+        self.assertEqual(spec["x-google-backend"]["address"], "${cloud_run_url}")
+        self.assertIn("/agentes/{agent_id}/invoke", spec["paths"])
+        self.assertIn("/health", spec["paths"])
+
+
+class LifecycleScriptTests(unittest.TestCase):
+    def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, "DRY_RUN": "1"}
+        return subprocess.run(
+            ["bash", str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+
+    def test_script_is_executable_with_valid_bash_syntax(self) -> None:
+        self.assertTrue(os.access(SCRIPT, os.X_OK))
+        syntax = subprocess.run(
+            ["bash", "-n", str(SCRIPT)], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+    def test_deploy_builds_the_image_before_the_full_apply(self) -> None:
+        result = self.run_script("deploy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = result.stdout
+        self.assertLess(out.index("-target="), out.index("gcloud builds submit"))
+        self.assertLess(out.index("gcloud builds submit"), out.rindex("apply"))
+        self.assertIn("apply -auto-approve", out)
+
+    def test_update_passes_a_new_image_tag(self) -> None:
+        out = self.run_script("update").stdout
+        self.assertRegex(out, r"apply -auto-approve .*-var=image_tag=\d{14}-\S+")
+        self.assertNotIn("destroy", out)
+
+    def test_destroy_force_destroys_and_verifies_cloud_run(self) -> None:
+        result = self.run_script("destroy", "--force")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("destroy -auto-approve", result.stdout)
+        self.assertIn("gcloud run services list", result.stdout)
+
+    def test_unknown_subcommand_prints_usage(self) -> None:
+        result = self.run_script("bogus")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Usage", result.stderr)
+
+
+class MakefileAndWorkflowTests(unittest.TestCase):
+    def test_makefile_lifecycle_targets(self) -> None:
+        makefile = (ROOT / "Makefile").read_text()
+        for target in ("deploy", "update", "destroy"):
+            self.assertRegex(
+                makefile,
+                rf"(?m)^{target}:\n\t\./scripts/gcp_lifecycle\.sh {target}$",
+            )
+
+    def test_deploy_workflow_uses_wif_and_manual_dispatch(self) -> None:
+        text = (ROOT / ".github" / "workflows" / "deploy-gcp.yml").read_text()
+        workflow = yaml.safe_load(text)
+        trigger = workflow.get("on", workflow.get(True))
+        self.assertEqual(
+            trigger["workflow_dispatch"]["inputs"]["action"]["options"],
+            ["deploy", "update", "destroy"],
+        )
+        self.assertEqual(workflow["jobs"]["lifecycle"]["environment"], "sandbox")
+        self.assertIn("google-github-actions/auth@v2", text)
+        self.assertIn("secrets.WIF_PROVIDER", text)
+        self.assertIn("secrets.WIF_SERVICE_ACCOUNT", text)
+        self.assertNotIn("credentials_json", text)
