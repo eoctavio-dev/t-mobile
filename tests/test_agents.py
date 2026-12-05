@@ -1,5 +1,6 @@
 import unittest
 import uuid
+from unittest import mock
 
 import httpx
 
@@ -65,7 +66,23 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["status"], "success")
         uuid.UUID(body["test_request_id"])
         self.assertGreaterEqual(body["duration_ms"], profile.base_latency_ms * 0.5)
-        self.assertLess(body["duration_ms"], profile.base_latency_ms * 2)
+
+    async def test_invoke_latency_stays_within_jitter_bounds(self) -> None:
+        profile = AGENTS["agent-support-0001"]
+
+        # Se valida el retraso solicitado, no el tiempo de reloj, que varía por runner.
+        with mock.patch("app.main.asyncio.sleep", new_callable=mock.AsyncMock) as sleep:
+            for _ in range(20):
+                await self.client.post(
+                    "/agentes/agent-support-0001/invoke", json={"prompt": "hola"}
+                )
+
+        delays_ms = [call.args[0] * 1000 for call in sleep.await_args_list]
+        self.assertEqual(len(delays_ms), 20)
+        for delay in delays_ms:
+            self.assertGreaterEqual(delay, profile.base_latency_ms * 0.5)
+            self.assertLessEqual(delay, profile.base_latency_ms * 1.5)
+        self.assertGreater(len(set(delays_ms)), 1)
 
     async def test_invoke_keeps_provided_request_id(self) -> None:
         response = await self.client.post(
