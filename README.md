@@ -95,12 +95,45 @@ Con el entorno virtual activado (`source .venv/bin/activate`):
 | `make lint`         | Valida el código con `ruff check .`.                                           |
 | `make format-check` | Valida el formato con `ruff format --check .` sin modificar archivos.          |
 | `make verify`       | Ejecuta en secuencia `lint`, `format-check`, `test` y `coverage`.              |
+| `make benchmark`    | Carga concurrente sintética contra las 3 estrategias y tabla comparativa.      |
 
 El workflow [CI](.github/workflows/ci.yml) ejecuta `make install` y
 `make verify` en cada pull request y push hacia `main`. El job final
 `ci-success` solo pasa si todos los jobs del pipeline terminan en success; la
 protección de la rama `main` exige ese check, por lo que no se puede hacer
 merge si el pipeline falla.
+
+## Métricas, tráfico sintético y estrategias
+
+### `GET /metrics/summary`
+
+Resumen por patrón arquitectónico leído del `InMemoryMetricReader`
+(`app/metrics.py`): `total_requests`, `errors` (HTTP >= 400), `loss_total` y
+`telemetry_loss` por motivo, `inflight` y `p50_ms`, `p95_ms`, `p99_ms`
+(interpolados desde los buckets del histograma `agent.request.duration_ms`).
+Instrumentos: `agent.request.duration_ms`, `agent.requests.total`,
+`agent.telemetry.loss_total` y `agent.inflight.requests`. Las etiquetas son de
+baja cardinalidad (`team_id`, `arch_pattern`, `status_class`/`http_status`);
+`agent_id` y `test_request_id` nunca son etiquetas.
+
+### Generador sintético (Faker)
+
+`SyntheticPromptFactory` (`app/synthetic_generator.py`, `Faker("en_US")`) crea
+prompts por dominio (`payments`, `support`, `network`, `cyber`) con SSN, correo
+y teléfono falsos, y devuelve `prompt` + `expected_pii` para auditar que ningún
+valor aparezca en texto plano en los logs. `app/dlp.py` enmascara SSN, correos
+y teléfonos.
+
+### Estrategias (`X-Arch-Pattern`)
+
+| Valor                    | Comportamiento                                                           |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `hybrid_otel` (default)  | DLP local, W3C intacto, sin límite de Log Sinks.                         |
+| `centralized`            | Semáforo DLP central (429) y límite de Log Sinks (507) bajo saturación. |
+| `broken_otel`            | Pierde la propagación W3C, logs sin correlación y límite de Sinks (507). |
+
+Un valor desconocido devuelve `400`. `make benchmark` lanza 60 peticiones
+(concurrencia 20) por patrón y imprime la tabla comparativa.
 
 ## Ejecutar las pruebas
 
