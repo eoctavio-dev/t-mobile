@@ -9,7 +9,8 @@ from opentelemetry import context as otel_context
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract, inject
 
-from app import dlp, mcp_tools, metrics, strategies, telemetry
+from app import benchmark_runner, dlp, mcp_tools, metrics, strategies, telemetry
+from app.agent_engine import DeterministicModelAdapter
 from app.agents import AGENTS
 from app.model import (
     AgentProfile,
@@ -21,6 +22,8 @@ from app.model import (
 
 LATENCY_JITTER = 0.5
 TRACEPARENT_PATTERN = re.compile(r"^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$")
+
+ENGINE = DeterministicModelAdapter()
 
 app = FastAPI()
 telemetry.instrument(app)
@@ -41,6 +44,15 @@ def metrics_summary() -> dict[str, dict[str, object]]:
     return metrics.summary()
 
 
+@app.post("/benchmark/matrix")
+async def benchmark_matrix(
+    config: benchmark_runner.MatrixConfig | None = None,
+) -> dict[str, object]:
+    return await benchmark_runner.run_matrix(
+        app, config or benchmark_runner.MatrixConfig()
+    )
+
+
 @app.post("/agentes/{agent_id}/invoke")
 async def invoke_agent(
     agent_id: str, request: AgentRequest, http_request: Request
@@ -49,37 +61,44 @@ async def invoke_agent(
     if profile is None:
         raise HTTPException(status_code=404, detail=f"Agent '{agent_id}' not found")
 
-    pattern = http_request.headers.get("x-arch-pattern")
-    strategy = strategies.get_strategy(pattern)
-    if strategy is None:
+    headers = http_request.headers
+    combo = strategies.resolve(
+        headers.get("x-arch-pattern"),
+        headers.get("x-logging-strategy"),
+        headers.get("x-otel-strategy"),
+    )
+    if combo is None:
         raise HTTPException(
-            status_code=400, detail=f"Unknown X-Arch-Pattern '{pattern}'"
+            status_code=400,
+            detail="Unknown X-Arch-Pattern/X-Logging-Strategy/X-Otel-Strategy",
         )
 
     started = time.perf_counter()
-    status = strategy.admit()
+    status = combo.logging.admit()
     if status is not None:
         metrics.record_request(
             team_id=profile.team_id,
-            arch_pattern=strategy.name,
+            arch_pattern=combo.label,
             http_status=status,
             duration_ms=(time.perf_counter() - started) * 1000,
         )
-        raise HTTPException(status_code=status, detail=f"{strategy.name} saturated")
+        raise HTTPException(
+            status_code=status, detail=f"{combo.logging.name} saturated"
+        )
 
-    metrics.inflight(strategy.name, 1)
+    metrics.inflight(combo.label, 1)
     status = 200
     try:
-        return await _execute(profile, request, http_request, strategy)
+        return await _execute(profile, request, http_request, combo)
     except Exception:
         status = 500
         raise
     finally:
-        strategy.release()
-        metrics.inflight(strategy.name, -1)
+        combo.logging.release()
+        metrics.inflight(combo.label, -1)
         metrics.record_request(
             team_id=profile.team_id,
-            arch_pattern=strategy.name,
+            arch_pattern=combo.label,
             http_status=status,
             duration_ms=(time.perf_counter() - started) * 1000,
         )
@@ -89,14 +108,16 @@ async def _execute(
     profile: AgentProfile,
     request: AgentRequest,
     http_request: Request,
-    strategy: strategies.ArchStrategy,
+    combo: strategies.Combination,
 ) -> AgentResponse:
     traceparent = http_request.headers.get("traceparent")
     match = TRACEPARENT_PATTERN.match(traceparent) if traceparent else None
     incoming_trace_id = match.group(1) if match else None
 
+    otel = combo.otel
+    plan = ENGINE.plan(profile, request.prompt)
     # Sin traceparent válido se conserva el contexto activo (span de la petición).
-    if strategy.propagate_w3c:
+    if otel.propagate_to_agent:
         parent_context = extract(
             dict(http_request.headers), context=otel_context.get_current()
         )
@@ -104,7 +125,7 @@ async def _execute(
         parent_context = Context()  # contexto W3C perdido: el span nace como raíz
         metrics.record_loss(
             team_id=profile.team_id,
-            arch_pattern=strategy.name,
+            arch_pattern=combo.label,
             reason="broken_trace_context",
         )
 
@@ -132,25 +153,32 @@ async def _execute(
             trace_id=trace_id,
             span_id=span_id,
         )
-        if not strategy.structured_logs:
-            log_payload = {"severity": "INFO", "message": str(log_payload["message"])}
+        if not otel.structured_logs:
+            log_payload = dlp.strip_correlation(log_payload)
             metrics.record_loss(
                 team_id=profile.team_id,
-                arch_pattern=strategy.name,
+                arch_pattern=combo.label,
                 reason="unstructured_log",
             )
         telemetry.emit_log(log_payload)
 
         tools_executed: list[ToolResult] = []
-        for tool_name in profile.allowed_tools:
+        for command in plan.commands:
             outbound_headers: dict[str, str] = {}
-            if strategy.propagate_w3c:
+            if otel.propagate_to_tools:
                 inject(outbound_headers)
+            elif otel.propagate_to_agent and not tools_executed:
+                metrics.record_loss(
+                    team_id=profile.team_id,
+                    arch_pattern=combo.label,
+                    reason="broken_trace_context",
+                )
             result, log_payload = await mcp_tools.run_tool(
-                tool_name,
+                command.tool_name,
                 profile=profile,
                 prompt=request.prompt,
                 headers=outbound_headers,
+                structured_logs=otel.structured_logs,
             )
             tools_executed.append(ToolResult(**result))
             trace_id = str(result["trace_id"])
@@ -162,6 +190,7 @@ async def _execute(
         project_id=profile.project_id,
         test_request_id=request.test_request_id or str(uuid.uuid4()),
         status="success",
+        selected_tool=plan.selected_tool,
         simulated_response=f"[{profile.agent_id}] simulated response to: {request.prompt}",
         duration_ms=round(duration_ms, 2),
         tools_executed=tools_executed,

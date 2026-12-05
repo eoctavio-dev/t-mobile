@@ -20,7 +20,7 @@ def agent_for(domain: str) -> str:
 class ClientTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         metrics.configure()
-        for strategy in strategies.STRATEGIES.values():
+        for strategy in strategies.LOGGING_STRATEGIES.values():
             strategy.active = 0
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://testserver"
@@ -185,7 +185,7 @@ class StrategyTests(ClientTestCase):
             headers={"X-Arch-Pattern": "nope"},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIsNone(strategies.get_strategy("nope"))
+        self.assertIsNone(strategies.resolve("nope"))
 
     async def test_failure_is_counted_as_500_and_releases_capacity(self) -> None:
         from unittest import mock
@@ -198,7 +198,7 @@ class StrategyTests(ClientTestCase):
             await self.client.post(
                 f"/agentes/{agent_for('cyber')}/invoke", json={"prompt": "x"}
             )
-        self.assertEqual(strategies.STRATEGIES["hybrid_otel"].active, 0)
+        self.assertEqual(strategies.LOGGING_STRATEGIES["hybrid_log_views"].active, 0)
         summary = metrics.summary()["hybrid_otel"]
         self.assertEqual((summary["total_requests"], summary["errors"]), (1, 1))
         self.assertEqual(summary["inflight"], 0)

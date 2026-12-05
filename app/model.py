@@ -19,6 +19,7 @@ class ToolResult(BaseModel):
     tool: str
     status: str
     latency_ms: float
+    had_spike: bool = False
     result: dict[str, object]
     trace_id: str
     span_id: str
@@ -41,6 +42,7 @@ class AgentResponse(BaseModel):
     test_request_id: str
     status: str
     simulated_response: str
+    selected_tool: str | None = None
     duration_ms: float
     tools_executed: list[ToolResult] = Field(default_factory=list)
     telemetry_debug: TelemetryDebug | None = None
