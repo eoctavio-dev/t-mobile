@@ -1,5 +1,6 @@
 """Métricas OpenTelemetry en memoria y resumen por patrón arquitectónico."""
 
+import logging
 from collections import defaultdict
 
 from opentelemetry.sdk.metrics import MeterProvider
@@ -10,7 +11,9 @@ from opentelemetry.sdk.metrics.export import (
 )
 from opentelemetry.sdk.resources import Resource
 
-SERVICE_NAME = "agen-simulator"
+from app import settings
+
+SERVICE_NAME = settings.otel_service_name()
 BUCKET_BOUNDS_MS = [
     5, 10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 2500,
 ]  # fmt: skip
@@ -24,14 +27,45 @@ inflight_counter = None
 tool_histogram = None
 
 
+logger = logging.getLogger(f"{SERVICE_NAME}.metrics")
+
+
+def build_meter_provider(
+    backend: str, project_id: str, memory_reader: InMemoryMetricReader
+) -> MeterProvider:
+    """Factory del backend de métricas.
+
+    El lector en memoria siempre está presente (alimenta /metrics/summary); con
+    `gcp` se añade además un exportador periódico a Cloud Monitoring.
+    """
+    resource = Resource.create({"service.name": SERVICE_NAME})
+    readers: list = [memory_reader]
+    if backend == "gcp":
+        try:
+            from opentelemetry.exporter.cloud_monitoring import (
+                CloudMonitoringMetricsExporter,
+            )
+            from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+
+            readers.append(
+                PeriodicExportingMetricReader(
+                    CloudMonitoringMetricsExporter(project_id=project_id)
+                )
+            )
+        except Exception as error:  # noqa: BLE001 - sin credenciales ADC u otro fallo de init
+            logger.warning(
+                "GCP metrics backend unavailable (%s); falling back to memory", error
+            )
+    return MeterProvider(resource=resource, metric_readers=readers)
+
+
 def configure() -> None:
     """(Re)crea el MeterProvider y los instrumentos; también sirve para reiniciar."""
     global reader, duration_histogram, requests_counter, loss_counter
     global inflight_counter, tool_histogram
     reader = InMemoryMetricReader()
-    provider = MeterProvider(
-        resource=Resource.create({"service.name": SERVICE_NAME}),
-        metric_readers=[reader],
+    provider = build_meter_provider(
+        settings.telemetry_backend(), settings.gcp_project_id(), reader
     )
     meter = provider.get_meter(SERVICE_NAME)
     # Etiquetas de baja cardinalidad: nunca agent_id ni test_request_id.

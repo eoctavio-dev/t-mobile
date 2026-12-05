@@ -175,6 +175,8 @@ async def _execute(
             tool_name=None,
             trace_id=trace_id,
             span_id=span_id,
+            logging_strategy=combo.logging.name,
+            otel_strategy=otel.name,
         )
         if not structured:
             log_payload = dlp.strip_correlation(log_payload)
@@ -203,6 +205,8 @@ async def _execute(
                 headers=outbound_headers,
                 structured_logs=structured,
                 arch_pattern=combo.label,
+                logging_strategy=combo.logging.name,
+                otel_strategy=otel.name,
             )
             tools_executed.append(ToolResult(**result))
             trace_id = str(result["trace_id"])

@@ -185,6 +185,44 @@ correlacionadas las rechazadas.
   (virtuales) x concurrencia x 9 combinaciones y escribe
   `datasets/scaling_dataset.csv`.
 
+## Backend de telemetría, Cloud Logging y Docker (v0.07)
+
+Variables de entorno (se leen al iniciar):
+
+| Variable            | Default                  | Descripción                                                    |
+| ------------------- | ------------------------ | -------------------------------------------------------------- |
+| `TELEMETRY_BACKEND` | `memory`                 | `memory` (exporters en memoria) o `gcp` (Cloud Trace/Monitoring). |
+| `GCP_PROJECT_ID`    | `lab`                    | Proyecto usado en `projects/<id>/traces/<trace_id>` y en los exporters. |
+| `OTEL_SERVICE_NAME` | `agent-observability-lab`| `service.name` de los recursos OTel.                            |
+
+Con `memory` (CI, `make verify`, benchmarks) todo corre offline. Con `gcp` se usa
+`CloudTraceSpanExporter` (batch) con `GoogleCloudResourceDetector` y
+`CloudMonitoringMetricsExporter` (lector periódico); `/metrics/summary` sigue
+alimentándose de un lector en memoria. Si no hay credenciales ADC, se registra un
+warning y se vuelve al backend en memoria (`app/telemetry.py`, `app/metrics.py`).
+
+Los logs salen por **stdout**, una línea JSON por evento (`app/logging_gcp.py`):
+
+```json
+{"severity": "INFO", "message": "mcp tool call prompt=...", "agent_id": "agent-payments-0001",
+ "team_id": "team-payments", "project_id": "my-proj", "tool_name": "refund_lookup",
+ "logging_strategy": "hybrid_log_views", "otel_strategy": "w3c_full_otel", "mcp_had_spike": false,
+ "logging.googleapis.com/trace": "projects/my-proj/traces/<trace_id>",
+ "logging.googleapis.com/spanId": "<span_id>", "logging.googleapis.com/trace_sampled": true}
+```
+
+Con logs no estructurados (DLP post-logger) solo se emiten `severity` y `textPayload`.
+
+Contenedor (multi-stage, `python:3.11-slim`, usuario `appuser`, puerto `8080`):
+
+```bash
+make docker-build   # docker build -t agent-observability-lab:local .
+make docker-smoke   # arranca el contenedor y consulta /health
+docker run --rm -p 8080:8080 -e TELEMETRY_BACKEND=memory agent-observability-lab:local
+```
+
+Esta etapa no despliega nada en GCP.
+
 ## Ejecutar las pruebas
 
 Con el entorno virtual activado:

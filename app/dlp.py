@@ -2,9 +2,11 @@ import functools
 import re
 from collections.abc import Callable
 
+from app import settings
+
 TRACE_FIELD = "logging.googleapis.com/trace"
 SPAN_FIELD = "logging.googleapis.com/spanId"
-GCP_PROJECT = "lab"
+SAMPLED_FIELD = "logging.googleapis.com/trace_sampled"
 
 SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
@@ -54,15 +56,24 @@ def build_log_record(
     tool_name: str | None,
     trace_id: str,
     span_id: str,
+    logging_strategy: str | None = None,
+    otel_strategy: str | None = None,
+    mcp_had_spike: bool = False,
 ) -> dict[str, object]:
+    project_id = settings.gcp_project_id()
     return {
         "severity": severity,
         "message": message,
         "agent_id": agent_id,
         "team_id": team_id,
+        "project_id": project_id,
         "tool_name": tool_name,
-        TRACE_FIELD: f"projects/{GCP_PROJECT}/traces/{trace_id}",
+        "logging_strategy": logging_strategy,
+        "otel_strategy": otel_strategy,
+        "mcp_had_spike": mcp_had_spike,
+        TRACE_FIELD: f"projects/{project_id}/traces/{trace_id}",
         SPAN_FIELD: span_id,
+        SAMPLED_FIELD: True,
     }
 
 

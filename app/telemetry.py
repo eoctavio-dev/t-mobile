@@ -6,34 +6,74 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.propagate import set_global_textmap
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
-SERVICE_NAME = "agen-simulator"
+from app import logging_gcp, settings
 
-span_exporter = InMemorySpanExporter()
-tracer_provider = TracerProvider(
-    resource=Resource.create({"service.name": SERVICE_NAME})
+SERVICE_NAME = settings.otel_service_name()
+LOGGER_NAME = "agen-simulator.mcp"
+
+fallback_logger = logging.getLogger(f"{SERVICE_NAME}.telemetry")
+
+
+def build_tracer_provider(
+    backend: str, project_id: str, service_name: str
+) -> tuple[TracerProvider, InMemorySpanExporter]:
+    """Factory del backend de trazas.
+
+    Devuelve (provider, exporter en memoria). El exporter en memoria solo recibe
+    spans con backend `memory` (o tras el fallback si GCP no está disponible).
+    """
+    memory_exporter = InMemorySpanExporter()
+    resource = Resource.create({"service.name": service_name})
+    if backend == "gcp":
+        try:
+            from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
+            from opentelemetry.resourcedetector.gcp_resource_detector import (
+                GoogleCloudResourceDetector,
+            )
+
+            gcp_resource = GoogleCloudResourceDetector(raise_on_error=False).detect()
+            provider = TracerProvider(resource=resource.merge(gcp_resource))
+            provider.add_span_processor(
+                BatchSpanProcessor(CloudTraceSpanExporter(project_id=project_id))
+            )
+            return provider, memory_exporter
+        except Exception as error:  # noqa: BLE001 - sin credenciales ADC u otro fallo de init
+            fallback_logger.warning(
+                "GCP trace backend unavailable (%s); falling back to memory", error
+            )
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(SimpleSpanProcessor(memory_exporter))
+    return provider, memory_exporter
+
+
+tracer_provider, span_exporter = build_tracer_provider(
+    settings.telemetry_backend(), settings.gcp_project_id(), SERVICE_NAME
 )
-tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
 tracer = tracer_provider.get_tracer(SERVICE_NAME)
 
 # Propagación W3C TraceContext explícita: extract/inject de `traceparent`.
 set_global_textmap(TraceContextTextMapPropagator())
 
-mcp_logger = logging.getLogger(f"{SERVICE_NAME}.mcp")
+mcp_logger = logging.getLogger(LOGGER_NAME)
 mcp_logger.setLevel(logging.INFO)
 mcp_logger.propagate = False
 if not mcp_logger.handlers:
-    mcp_logger.addHandler(logging.StreamHandler())
+    mcp_logger.addHandler(logging_gcp.build_handler())
 
 
 def emit_log(record: dict[str, object]) -> None:
-    """Emite el registro como una línea JSON (jsonPayload)."""
-    mcp_logger.info(json.dumps(record))
+    """Emite el registro como una línea JSON en stdout (jsonPayload)."""
+    severity = str(record.get("severity", "INFO")).upper()
+    level = getattr(logging, severity, logging.INFO)
+    mcp_logger.log(
+        level if isinstance(level, int) else logging.INFO, json.dumps(record)
+    )
 
 
 def instrument(app: FastAPI) -> None:

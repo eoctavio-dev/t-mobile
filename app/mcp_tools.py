@@ -58,6 +58,8 @@ async def run_tool(
     headers: dict[str, str],
     structured_logs: bool = True,
     arch_pattern: str = "unspecified",
+    logging_strategy: str | None = None,
+    otel_strategy: str | None = None,
 ) -> tuple[dict[str, object], dict[str, object]]:
     """Simula una llamada MCP; devuelve (resultado, registro de log emitido).
 
@@ -87,6 +89,9 @@ async def run_tool(
             tool_name=tool_name,
             trace_id=trace_id,
             span_id=span_id,
+            logging_strategy=logging_strategy,
+            otel_strategy=otel_strategy,
+            mcp_had_spike=had_spike,
         )
         if not structured_logs:
             record = dlp.strip_correlation(record)

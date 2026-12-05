@@ -1,0 +1,16 @@
+.git
+.github
+.venv/
+**/__pycache__/
+*.py[cod]
+.coverage
+.ruff_cache/
+datasets/
+tests/
+scripts/
+*.md
+*.code-workspace
+requirements-dev.txt
+Makefile
+Dockerfile
+.dockerignore
