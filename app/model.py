@@ -15,6 +15,21 @@ class AgentRequest(BaseModel):
     test_request_id: str | None = None
 
 
+class ToolResult(BaseModel):
+    tool: str
+    status: str
+    latency_ms: float
+    result: dict[str, object]
+
+
+class TelemetryDebug(BaseModel):
+    trace_id: str
+    incoming_traceparent: str | None
+    incoming_trace_id: str | None
+    correlated: bool
+    log_payload: str
+
+
 class AgentResponse(BaseModel):
     agent_id: str
     team_id: str
@@ -23,3 +38,5 @@ class AgentResponse(BaseModel):
     status: str
     simulated_response: str
     duration_ms: float
+    tools_executed: list[ToolResult] = Field(default_factory=list)
+    telemetry_debug: TelemetryDebug | None = None
