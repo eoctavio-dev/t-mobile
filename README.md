@@ -226,41 +226,46 @@ Esta etapa no despliega nada en GCP.
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 
 La infraestructura vive en [infra/terraform/](infra/terraform) y se opera con
-`scripts/gcp_lifecycle.sh` (requiere `gcloud` y `terraform`; `DRY_RUN=1` solo
-imprime los comandos). Variables: `PROJECT_ID` (default `t-mobile-geap-sbox`) y
-`REGION` (default `us-central1`).
+`scripts/gcp_lifecycle.sh` (requiere `gcloud`, `terraform` y, para deploy/update,
+Docker con el daemon activo; `DRY_RUN=1` solo imprime los comandos). Variables:
+`PROJECT_ID` (default `t-mobile-geap-sbox`) y `REGION` (default `us-central1`).
 
 | Comando        | Acción                                                                                             |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `make deploy`  | Valida `gcloud auth`, `terraform init`, crea APIs y Artifact Registry, construye la imagen con `gcloud builds submit` y aplica toda la topología. |
-| `make update`  | Construye una imagen con tag `timestamp-gitsha` y aplica `-var image_tag=<tag>`; BigQuery y Pub/Sub no se recrean. |
+| `make deploy`  | Valida herramientas y autenticación, inicializa Terraform, crea APIs y Artifact Registry, construye y sube la imagen con Docker local y aplica la topología. |
+| `make update`  | Construye y sube con Docker local una imagen con tag `timestamp-gitsha` y aplica `-var image_tag=<tag>`. |
 | `make destroy` | Pide confirmación (o `--force`), `terraform destroy` y verifica que no quede el servicio Cloud Run. |
 
 Recursos creados:
 
 ```text
-GitHub Actions --OIDC/WIF--> sa-github-deployer
 Cliente -> API Gateway (sa-agent-lab-gateway) -> Cloud Run agent-observability-service
                                                    (sa-agent-lab-runtime, TELEMETRY_BACKEND=gcp)
    Cloud Run -> Cloud Trace / Monitoring / Cloud Logging
-   Cloud Logging --sink--> Log Bucket tmo-governance-logs --> view-payments|network|cyber|support
    Pub/Sub agent-telemetry-events --(bigquery_config)--> BigQuery telemetry_lab.simulation_traces
         \--> dead letter: agent-telemetry-dlq
 Artifact Registry agent-lab (imágenes Docker)
 ```
 
-Vincular el repositorio con GCP mediante Workload Identity Federation (sin llaves JSON):
+En este sandbox, los recursos de IAM restringidos, WIF, el Log Bucket, su sink y
+sus vistas están comentados. El workflow de GitHub Actions requiere un WIF
+preexistente y autorizado, configurado por un administrador con los secrets
+`WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT`; esta configuración ya no lo crea.
 
-1. Primer despliegue local con tus credenciales: `gcloud auth login`,
-   `gcloud auth application-default login` y `make deploy` (crea el pool, el
-   provider OIDC y `sa-github-deployer`). El provider solo acepta tokens de
-   `var.github_repo` (`eoctavio-dev/t-mobile` por defecto).
-2. Lee los outputs: `terraform -chdir=infra/terraform output workload_identity_provider`
-   y `... output github_deployer_service_account`.
-3. En GitHub crea el entorno `sandbox` (Settings > Environments) y añade los
-   secrets `WIF_PROVIDER` y `WIF_SERVICE_ACCOUNT` con esos valores.
-4. Ejecuta el workflow manual **Deploy GCP** (Actions) eligiendo `deploy`,
-   `update` o `destroy`.
+El despliegue local requiere credenciales de `gcloud` y ADC para Terraform, y
+permiso para subir imágenes al repositorio `agent-lab`. Docker se autentica con
+`gcloud auth configure-docker` usando las credenciales activas. La cuenta que
+despliega también necesita permiso `iam.serviceAccounts.actAs` para las
+identidades usadas por Cloud Run y API Gateway.
+
+Por defecto Cloud Run usa `sa-agent-lab-runtime`; se puede elegir otra cuenta
+existente mediante `TF_VAR_runtime_service_account`. Un administrador debe
+conceder externamente los permisos necesarios a las identidades: invocación de
+Cloud Run para API Gateway, exportación de telemetría y acceso a los servicios
+utilizados por el runtime, y permisos de Pub/Sub para BigQuery y dead letter.
+El binding de BigQuery a nivel de dataset sigue activo y requiere que el usuario
+pueda modificarlo. Sin estos permisos, la creación o el funcionamiento de los
+servicios puede fallar. No se habilita el acceso público directo a Cloud Run.
 
 Notas: el estado de Terraform es remoto (`infra/terraform/backend.tf`, bucket
 GCS `t-mobile-geap-sbox-tfstate`, prefijo `terraform/state`). El bucket debe
@@ -268,9 +273,16 @@ existir antes del primer `make deploy` (se crea fuera de Terraform, p. ej.
 `gcloud storage buckets create gs://t-mobile-geap-sbox-tfstate --location=us-central1
 --uniform-bucket-level-access` y `gcloud storage buckets update --versioning`
 sobre el mismo bucket) y quien ejecute Terraform necesita acceso a él; así
-`update` y `destroy` funcionan también desde GitHub Actions. El API Gateway es
-público (sin API key) y Cloud Run solo acepta a `sa-agent-lab-gateway`. Los
-Log Buckets de Cloud Logging reservan su nombre unos días tras destruirse.
+el estado puede compartirse entre ejecuciones autorizadas. El API Gateway sigue
+siendo público (sin API key); el permiso de invocación del backend debe
+configurarse externamente.
+
+**Antes de aplicar:** si el estado remoto ya contiene recursos ahora comentados,
+Terraform puede planificar su eliminación. Revisa `terraform plan` y consulta a
+un administrador antes de aplicar o migrar el estado; no se eliminan recursos
+automáticamente al editar los archivos. `make deploy` y `make update` ejecutan
+`terraform apply -auto-approve`, por lo que no deben usarse antes de revisar
+el plan.
 Validación sin nube: `terraform -chdir=infra/terraform init -backend=false &&
 terraform -chdir=infra/terraform validate`.
 

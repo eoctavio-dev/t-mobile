@@ -32,7 +32,7 @@ run() {
 
 require_tools() {
   [ "${DRY_RUN}" = "1" ] && return 0
-  for tool in gcloud terraform; do
+  for tool in gcloud terraform "$@"; do
     command -v "${tool}" >/dev/null 2>&1 || {
       echo "error: '${tool}' is not installed or not in PATH" >&2
       exit 1
@@ -65,11 +65,13 @@ build_image() {
   local tag="$1"
   local uri="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${IMAGE_NAME}:${tag}"
   log "Building and pushing ${uri}"
-  run gcloud builds submit "${ROOT}" --project "${PROJECT_ID}" --tag "${uri}"
+  run gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+  run docker build -t "${uri}" "${ROOT}"
+  run docker push "${uri}"
 }
 
 cmd_deploy() {
-  require_tools
+  require_tools docker
   require_auth
   tf_init
   local tag
@@ -85,7 +87,7 @@ cmd_deploy() {
 }
 
 cmd_update() {
-  require_tools
+  require_tools docker
   require_auth
   tf_init
   local NEW_TAG

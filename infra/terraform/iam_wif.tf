@@ -38,6 +38,7 @@ resource "google_service_account" "runtime" {
   depends_on = [google_project_service.apis]
 }
 
+/* Disabled in the sandbox: project IAM changes are restricted.
 resource "google_project_iam_member" "runtime" {
   for_each = toset(local.runtime_roles)
 
@@ -45,6 +46,7 @@ resource "google_project_iam_member" "runtime" {
   role    = each.value
   member  = "serviceAccount:${google_service_account.runtime.email}"
 }
+*/
 
 # --- Identidad del API Gateway (solo invoca Cloud Run) -----------------------
 resource "google_service_account" "gateway" {
@@ -64,6 +66,7 @@ resource "google_service_account" "github_deployer" {
   depends_on = [google_project_service.apis]
 }
 
+/* Disabled in the sandbox: IAM and Workload Identity Federation are restricted.
 resource "google_project_iam_member" "github_deployer" {
   for_each = toset(local.deployer_roles)
 
@@ -105,3 +108,4 @@ resource "google_service_account_iam_member" "github_wif" {
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repo}"
 }
+*/

@@ -22,6 +22,12 @@ variable "environment" {
   default     = "lab"
 }
 
+variable "runtime_service_account" {
+  description = "Existing service account email for Cloud Run; null uses the lab runtime account."
+  type        = string
+  default     = null
+}
+
 variable "github_repo" {
   description = "GitHub repository (owner/repo) allowed to deploy through Workload Identity Federation."
   type        = string

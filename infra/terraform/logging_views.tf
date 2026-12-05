@@ -8,6 +8,7 @@ locals {
   }
 }
 
+/* Disabled in the sandbox: creation of custom logging buckets is restricted.
 resource "google_logging_project_bucket_config" "governance" {
   project        = var.project_id
   location       = var.region
@@ -46,3 +47,4 @@ resource "google_logging_project_sink" "governance" {
 
   unique_writer_identity = false
 }
+*/
