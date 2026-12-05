@@ -1,6 +1,8 @@
 PYTHON ?= python
 
-.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling
+.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke
+
+IMAGE ?= agent-observability-lab:local
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -31,3 +33,15 @@ benchmark-matrix:
 
 benchmark-scaling:
 	$(PYTHON) scripts/benchmark_scaling.py
+
+docker-build:
+	docker build -t $(IMAGE) .
+
+docker-smoke: docker-build
+	@docker rm -f agent-lab-smoke >/dev/null 2>&1 || true
+	docker run -d --rm --name agent-lab-smoke -p 8080:8080 $(IMAGE)
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+		curl -fsS http://127.0.0.1:8080/health && docker stop agent-lab-smoke >/dev/null && exit 0; \
+		sleep 1; \
+	done; \
+	docker logs agent-lab-smoke; docker stop agent-lab-smoke >/dev/null; exit 1
