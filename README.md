@@ -65,9 +65,10 @@ Con el entorno virtual activado (`source .venv/bin/activate`):
 | `make verify`       | Ejecuta en secuencia `lint`, `format-check`, `test` y `coverage`.              |
 
 El workflow [CI](.github/workflows/ci.yml) ejecuta `make install` y
-`make verify` en cada pull request y push hacia `main`. Para bloquear el merge
-ante un fallo, marca el check `verify` como requerido en la protección de la
-rama `main`.
+`make verify` en cada pull request y push hacia `main`. El job final
+`ci-success` solo pasa si todos los jobs del pipeline terminan en success; la
+protección de la rama `main` exige ese check, por lo que no se puede hacer
+merge si el pipeline falla.
 
 ## Ejecutar las pruebas
 

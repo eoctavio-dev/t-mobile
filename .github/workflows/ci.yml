@@ -20,3 +20,18 @@ jobs:
             requirements-dev.txt
       - run: make install
       - run: make verify
+
+  # Check único para la protección de la rama: solo pasa si TODOS los jobs
+  # anteriores terminan en success (un job omitido o cancelado también falla).
+  ci-success:
+    if: always()
+    needs: [verify]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless the whole pipeline succeeded
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "true" ]; then
+            echo "Pipeline did not succeed: ${{ join(needs.*.result, ', ') }}"
+            exit 1
+          fi
+          echo "All pipeline jobs succeeded"
