@@ -30,7 +30,11 @@ def build_tracer_provider(
     """
     memory_exporter = InMemorySpanExporter()
     resource = Resource.create({"service.name": service_name})
-    if backend == "gcp":
+    if backend == "gcp" and not settings.enable_cloud_trace():
+        fallback_logger.warning(
+            "Cloud Trace export disabled by ENABLE_CLOUD_TRACE; using memory"
+        )
+    elif backend == "gcp":
         try:
             from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
             from opentelemetry.resourcedetector.gcp_resource_detector import (

@@ -165,9 +165,12 @@ marca `mcp.tool.had_spike` en su span.
 
 `make benchmark-matrix` (o `POST /benchmark/matrix` con
 `{"runs": 3, "requests_per_run": 20, "concurrency": 20}`) ejecuta las 9
-combinaciones y escribe en `datasets/` `requests_dataset.csv`/`.jsonl` y
+combinaciones y escribe `requests_dataset.csv`/`.jsonl` y
 `summary_dataset.csv` (columnas en [datasets/README.md](datasets/README.md)).
-La respuesta incluye `ranking` (menor `pii_leak_pct`, mayor éxito, mayor
+Por defecto el directorio es `/tmp/datasets`; usa `DATASET_DIR=datasets` para
+escribir en el proyecto. Los archivos de `/tmp` son temporales y locales a cada
+instancia de Cloud Run. La respuesta incluye `request_rows`, `summary_rows`,
+`ranking` (menor `pii_leak_pct`, mayor éxito, mayor
 correlación, menor P95/P99) y `recommended_combination`. Los percentiles se
 calculan sobre peticiones exitosas; `e2e_correlation_pct` cuenta como no
 correlacionadas las rechazadas.
@@ -183,7 +186,24 @@ correlacionadas las rechazadas.
   /metrics/summary` incluye `tools` (llamadas, picos, P95).
 - `make benchmark-scaling` (o `POST /benchmark/scaling`) barre agentes
   (virtuales) x concurrencia x 9 combinaciones y escribe
-  `datasets/scaling_dataset.csv`.
+  `/tmp/datasets/scaling_dataset.csv` por defecto. La respuesta incluye
+  `request_rows` con `agents` y `concurrency`, y `summary_rows` (también
+  disponible como `rows`).
+
+Para cargar resultados desde Cloud Shell, guarda la respuesta JSON de una
+petición autorizada al endpoint y convierte las filas a JSONL:
+
+```bash
+jq -c '.request_rows[]' response.json > request_rows.jsonl
+jq -c '.summary_rows[]' response.json > summary_rows.jsonl
+bq load --source_format=NEWLINE_DELIMITED_JSON --autodetect \
+  telemetry_lab.benchmark_requests request_rows.jsonl
+```
+
+Usa una tabla con esquema compatible: estas filas no tienen el mismo esquema
+que `simulation_traces`. El tamaño de la respuesta crece con el benchmark y
+puede superar los límites de Cloud Run; reduce los parámetros para cargas
+grandes. La aplicación no publica actualmente estas filas en Pub/Sub.
 
 ## Backend de telemetría, Cloud Logging y Docker (v0.07)
 
@@ -194,12 +214,18 @@ Variables de entorno (se leen al iniciar):
 | `TELEMETRY_BACKEND` | `memory`                 | `memory` (exporters en memoria) o `gcp` (Cloud Trace/Monitoring). |
 | `GCP_PROJECT_ID`    | `lab`                    | Proyecto usado en `projects/<id>/traces/<trace_id>` y en los exporters. |
 | `OTEL_SERVICE_NAME` | `agent-observability-lab`| `service.name` de los recursos OTel.                            |
+| `ENABLE_CLOUD_TRACE` | `true`                  | `false` desactiva la exportación de Cloud Trace y conserva spans en memoria. |
+| `DATASET_DIR`       | `/tmp/datasets`          | Directorio de salida para los archivos de benchmark. |
 
 Con `memory` (CI, `make verify`, benchmarks) todo corre offline. Con `gcp` se usa
 `CloudTraceSpanExporter` (batch) con `GoogleCloudResourceDetector` y
 `CloudMonitoringMetricsExporter` (lector periódico); `/metrics/summary` sigue
 alimentándose de un lector en memoria. Si no hay credenciales ADC, se registra un
 warning y se vuelve al backend en memoria (`app/telemetry.py`, `app/metrics.py`).
+En el sandbox sin permiso `cloudtrace.traces.patch`, configura
+`ENABLE_CLOUD_TRACE=false` en el entorno de Cloud Run y reinicia la revisión:
+las trazas no se enviarán a Cloud Trace. Esto no desactiva el exportador de
+Cloud Monitoring ni concede permisos IAM.
 
 Los logs salen por **stdout**, una línea JSON por evento (`app/logging_gcp.py`):
 

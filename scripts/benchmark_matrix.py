@@ -1,4 +1,4 @@
-"""Genera datasets/ y muestra la tabla comparativa de la matriz de estrategias."""
+"""Genera datasets y muestra la tabla comparativa de la matriz de estrategias."""
 
 import asyncio
 import sys

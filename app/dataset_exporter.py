@@ -2,6 +2,7 @@
 
 import csv
 import json
+import os
 from pathlib import Path
 
 REQUEST_COLUMNS = [
@@ -59,11 +60,16 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict[str, object]]) ->
         writer.writerows(rows)
 
 
+def _output_dir(path: Path | None) -> Path:
+    return path if path is not None else Path(os.getenv("DATASET_DIR", "/tmp/datasets"))
+
+
 def export_datasets(
     request_rows: list[dict[str, object]],
     summary_rows: list[dict[str, object]],
-    output_dir: Path,
+    output_dir: Path | None = None,
 ) -> dict[str, str]:
+    output_dir = _output_dir(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = {
         "requests_csv": output_dir / "requests_dataset.csv",
@@ -78,7 +84,8 @@ def export_datasets(
     return {name: str(path) for name, path in paths.items()}
 
 
-def write_scaling(rows: list[dict[str, object]], output_dir: Path) -> str:
+def write_scaling(rows: list[dict[str, object]], output_dir: Path | None = None) -> str:
+    output_dir = _output_dir(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "scaling_dataset.csv"
     _write_csv(path, SCALING_COLUMNS, rows)
