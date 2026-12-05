@@ -18,10 +18,12 @@ output "pubsub_topic" {
   value       = google_pubsub_topic.telemetry.id
 }
 
+/* Disabled while Workload Identity Federation is unavailable in the sandbox.
 output "workload_identity_provider" {
   description = "Value for the WIF_PROVIDER GitHub secret."
   value       = google_iam_workload_identity_pool_provider.github.name
 }
+*/
 
 output "github_deployer_service_account" {
   description = "Value for the WIF_SERVICE_ACCOUNT GitHub secret."

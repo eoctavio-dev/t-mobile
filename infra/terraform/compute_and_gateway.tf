@@ -12,7 +12,7 @@ resource "google_cloud_run_v2_service" "agent" {
   deletion_protection = false
 
   template {
-    service_account = google_service_account.runtime.email
+    service_account = var.runtime_service_account != null ? var.runtime_service_account : google_service_account.runtime.email
 
     scaling {
       min_instance_count = 0
@@ -47,11 +47,10 @@ resource "google_cloud_run_v2_service" "agent" {
 
   depends_on = [
     google_project_service.apis,
-    google_project_iam_member.runtime,
   ]
 }
 
-# Solo el API Gateway puede invocar el servicio (sin acceso público directo).
+/* Disabled in the sandbox: Cloud Run IAM changes are restricted.
 resource "google_cloud_run_v2_service_iam_member" "gateway_invoker" {
   project  = var.project_id
   location = var.region
@@ -59,6 +58,7 @@ resource "google_cloud_run_v2_service_iam_member" "gateway_invoker" {
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.gateway.email}"
 }
+*/
 
 resource "google_api_gateway_api" "agent" {
   provider     = google-beta

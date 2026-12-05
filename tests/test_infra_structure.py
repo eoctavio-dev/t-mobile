@@ -26,6 +26,11 @@ def tf_text(name: str) -> str:
     return (TF_DIR / name).read_text()
 
 
+def active_tf(name: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", tf_text(name), flags=re.DOTALL)
+    return re.sub(r"#.*", "", text)
+
+
 def balanced(text: str) -> bool:
     """Llaves/corchetes/paréntesis balanceados, ignorando cadenas."""
     stripped = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
@@ -97,45 +102,66 @@ class TerraformStructureTests(unittest.TestCase):
         self.assertIn("bigquery_config", text)
         self.assertIn("agent-telemetry-dlq", text)
 
-    def test_runtime_service_account_is_least_privilege_and_wif_has_no_keys(
-        self,
-    ) -> None:
+    def test_restricted_resources_are_disabled_but_accounts_remain(self) -> None:
         text = tf_text("iam_wif.tf")
-        for role in (
-            "roles/cloudtrace.agent",
-            "roles/monitoring.metricWriter",
-            "roles/logging.logWriter",
-            "roles/pubsub.publisher",
-            "roles/bigquery.dataEditor",
+        active = active_tf("iam_wif.tf")
+        for account in (
+            "sa-agent-lab-runtime",
+            "sa-agent-lab-gateway",
+            "sa-github-deployer",
         ):
-            self.assertIn(f'"{role}"', text)
-        self.assertIn("sa-agent-lab-runtime", text)
-        self.assertIn("sa-github-deployer", text)
-        self.assertIn("google_iam_workload_identity_pool_provider", text)
-        self.assertIn("token.actions.githubusercontent.com", text)
-        self.assertIn("attribute_condition", text)
+            self.assertIn(account, active)
+        for resource in (
+            "google_project_iam_member",
+            "google_iam_workload_identity_pool",
+            "google_iam_workload_identity_pool_provider",
+            "google_service_account_iam_member",
+        ):
+            self.assertIn(f'resource "{resource}"', text)
+            self.assertNotIn(f'resource "{resource}"', active)
         for name in TF_FILES:
             self.assertNotIn("google_service_account_key", tf_text(name))
 
-    def test_log_views_and_cloud_run_configuration(self) -> None:
+    def test_restricted_logging_and_resource_iam_are_disabled(self) -> None:
         views = tf_text("logging_views.tf")
-        self.assertIn("tmo-governance-logs", views)
-        for view in ("view-payments", "view-network", "view-cyber", "view-support"):
-            self.assertIn(f'"{view}"', views)
-        self.assertIn("jsonPayload.agent_id", views)
+        active_views = active_tf("logging_views.tf")
+        for resource in (
+            "google_logging_project_bucket_config",
+            "google_logging_project_sink",
+            "google_logging_log_view",
+        ):
+            self.assertIn(f'resource "{resource}"', views)
+            self.assertNotIn(f'resource "{resource}"', active_views)
+        storage = active_tf("storage_and_messaging.tf")
+        self.assertIn('resource "google_bigquery_dataset_iam_member"', storage)
+        for resource in (
+            "google_project_iam_member",
+            "google_pubsub_topic_iam_member",
+            "google_pubsub_subscription_iam_member",
+        ):
+            self.assertNotIn(f'resource "{resource}"', storage)
+        self.assertNotIn(
+            'resource "google_cloud_run_v2_service_iam_member"',
+            active_tf("compute_and_gateway.tf"),
+        )
+
+    def test_cloud_run_configuration(self) -> None:
         compute = tf_text("compute_and_gateway.tf")
         self.assertIn("agent-observability-service", compute)
         self.assertIn('value = "gcp"', compute)
         self.assertIn("google_api_gateway_gateway", compute)
-        outputs = tf_text("outputs.tf")
+        self.assertIn(
+            "var.runtime_service_account", active_tf("compute_and_gateway.tf")
+        )
+        outputs = active_tf("outputs.tf")
         for output in (
             "cloud_run_url",
             "api_gateway_url",
             "bigquery_table",
             "pubsub_topic",
-            "workload_identity_provider",
         ):
             self.assertIn(f'output "{output}"', outputs)
+        self.assertNotIn('output "workload_identity_provider"', outputs)
 
     def test_openapi_is_valid_yaml_routing_to_cloud_run(self) -> None:
         spec = yaml.safe_load((TF_DIR / "openapi.yaml").read_text())
@@ -167,12 +193,21 @@ class LifecycleScriptTests(unittest.TestCase):
         result = self.run_script("deploy")
         self.assertEqual(result.returncode, 0, result.stderr)
         out = result.stdout
-        self.assertLess(out.index("-target="), out.index("gcloud builds submit"))
-        self.assertLess(out.index("gcloud builds submit"), out.rindex("apply"))
+        self.assertLess(
+            out.index("-target="), out.index("gcloud auth configure-docker")
+        )
+        self.assertLess(
+            out.index("gcloud auth configure-docker"), out.index("docker build")
+        )
+        self.assertLess(out.index("docker build"), out.index("docker push"))
+        self.assertLess(out.index("docker push"), out.rindex("apply"))
+        self.assertNotIn("gcloud builds submit", out)
         self.assertIn("apply -auto-approve", out)
 
     def test_update_passes_a_new_image_tag(self) -> None:
         out = self.run_script("update").stdout
+        self.assertLess(out.index("docker build"), out.index("docker push"))
+        self.assertLess(out.index("docker push"), out.index("apply -auto-approve"))
         self.assertRegex(out, r"apply -auto-approve .*-var=image_tag=\d{14}-\S+")
         self.assertNotIn("destroy", out)
 

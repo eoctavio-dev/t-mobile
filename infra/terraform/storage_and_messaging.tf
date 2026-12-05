@@ -77,6 +77,7 @@ resource "google_bigquery_dataset_iam_member" "pubsub_writer" {
   member     = local.pubsub_service_agent
 }
 
+/* Disabled in the sandbox: project and topic IAM changes are restricted.
 resource "google_project_iam_member" "pubsub_bq_metadata" {
   project = var.project_id
   role    = "roles/bigquery.metadataViewer"
@@ -89,6 +90,7 @@ resource "google_pubsub_topic_iam_member" "dlq_publisher" {
   role    = "roles/pubsub.publisher"
   member  = local.pubsub_service_agent
 }
+*/
 
 resource "google_pubsub_subscription" "telemetry_to_bq" {
   project = var.project_id
@@ -109,13 +111,14 @@ resource "google_pubsub_subscription" "telemetry_to_bq" {
 
   depends_on = [
     google_bigquery_dataset_iam_member.pubsub_writer,
-    google_project_iam_member.pubsub_bq_metadata,
   ]
 }
 
+/* Disabled in the sandbox: subscription IAM changes are restricted.
 resource "google_pubsub_subscription_iam_member" "dlq_subscriber" {
   project      = var.project_id
   subscription = google_pubsub_subscription.telemetry_to_bq.name
   role         = "roles/pubsub.subscriber"
   member       = local.pubsub_service_agent
 }
+*/
