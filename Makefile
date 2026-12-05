@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run test coverage lint format-check verify
+.PHONY: install run test coverage lint format-check verify benchmark
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -22,3 +22,6 @@ format-check:
 	$(PYTHON) -m ruff format --check .
 
 verify: lint format-check test coverage
+
+benchmark:
+	$(PYTHON) scripts/benchmark.py

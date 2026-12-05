@@ -6,9 +6,10 @@ import uuid
 
 from fastapi import FastAPI, HTTPException, Request
 from opentelemetry import context as otel_context
+from opentelemetry.context import Context
 from opentelemetry.propagate import extract, inject
 
-from app import dlp, mcp_tools, telemetry
+from app import dlp, mcp_tools, metrics, strategies, telemetry
 from app.agents import AGENTS
 from app.model import (
     AgentProfile,
@@ -35,6 +36,11 @@ def list_agents() -> list[AgentProfile]:
     return list(AGENTS.values())
 
 
+@app.get("/metrics/summary")
+def metrics_summary() -> dict[str, dict[str, object]]:
+    return metrics.summary()
+
+
 @app.post("/agentes/{agent_id}/invoke")
 async def invoke_agent(
     agent_id: str, request: AgentRequest, http_request: Request
@@ -43,14 +49,64 @@ async def invoke_agent(
     if profile is None:
         raise HTTPException(status_code=404, detail=f"Agent '{agent_id}' not found")
 
+    pattern = http_request.headers.get("x-arch-pattern")
+    strategy = strategies.get_strategy(pattern)
+    if strategy is None:
+        raise HTTPException(
+            status_code=400, detail=f"Unknown X-Arch-Pattern '{pattern}'"
+        )
+
+    started = time.perf_counter()
+    status = strategy.admit()
+    if status is not None:
+        metrics.record_request(
+            team_id=profile.team_id,
+            arch_pattern=strategy.name,
+            http_status=status,
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
+        raise HTTPException(status_code=status, detail=f"{strategy.name} saturated")
+
+    metrics.inflight(strategy.name, 1)
+    status = 200
+    try:
+        return await _execute(profile, request, http_request, strategy)
+    except Exception:
+        status = 500
+        raise
+    finally:
+        strategy.release()
+        metrics.inflight(strategy.name, -1)
+        metrics.record_request(
+            team_id=profile.team_id,
+            arch_pattern=strategy.name,
+            http_status=status,
+            duration_ms=(time.perf_counter() - started) * 1000,
+        )
+
+
+async def _execute(
+    profile: AgentProfile,
+    request: AgentRequest,
+    http_request: Request,
+    strategy: strategies.ArchStrategy,
+) -> AgentResponse:
     traceparent = http_request.headers.get("traceparent")
     match = TRACEPARENT_PATTERN.match(traceparent) if traceparent else None
     incoming_trace_id = match.group(1) if match else None
 
     # Sin traceparent válido se conserva el contexto activo (span de la petición).
-    parent_context = extract(
-        dict(http_request.headers), context=otel_context.get_current()
-    )
+    if strategy.propagate_w3c:
+        parent_context = extract(
+            dict(http_request.headers), context=otel_context.get_current()
+        )
+    else:
+        parent_context = Context()  # contexto W3C perdido: el span nace como raíz
+        metrics.record_loss(
+            team_id=profile.team_id,
+            arch_pattern=strategy.name,
+            reason="broken_trace_context",
+        )
 
     with telemetry.tracer.start_as_current_span(
         "agent.invoke", context=parent_context
@@ -76,12 +132,20 @@ async def invoke_agent(
             trace_id=trace_id,
             span_id=span_id,
         )
+        if not strategy.structured_logs:
+            log_payload = {"severity": "INFO", "message": str(log_payload["message"])}
+            metrics.record_loss(
+                team_id=profile.team_id,
+                arch_pattern=strategy.name,
+                reason="unstructured_log",
+            )
         telemetry.emit_log(log_payload)
 
         tools_executed: list[ToolResult] = []
         for tool_name in profile.allowed_tools:
             outbound_headers: dict[str, str] = {}
-            inject(outbound_headers)
+            if strategy.propagate_w3c:
+                inject(outbound_headers)
             result, log_payload = await mcp_tools.run_tool(
                 tool_name,
                 profile=profile,

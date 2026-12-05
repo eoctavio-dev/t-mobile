@@ -10,9 +10,18 @@ SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 
 
+# Formatos US de Faker: 555-123-4567, (555)123-4567, 555.123.4567, +1-..., 001-..., x123
+PHONE_PATTERN = re.compile(
+    r"(?<!\w)(?:\+?\d{1,3}[\s.-])?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}"
+    r"(?:\s?(?:x|ext\.?)\s?\d{1,5})?(?!\w)",
+    re.IGNORECASE,
+)
+
+
 def mask_pii(text: str) -> str:
     text = SSN_PATTERN.sub("[REDACTED_SSN]", text)
-    return EMAIL_PATTERN.sub("[REDACTED_EMAIL]", text)
+    text = EMAIL_PATTERN.sub("[REDACTED_EMAIL]", text)
+    return PHONE_PATTERN.sub("[REDACTED_PHONE]", text)
 
 
 def redact_pii(
