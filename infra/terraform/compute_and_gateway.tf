@@ -1,0 +1,105 @@
+locals {
+  image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/agent-observability-service:${var.image_tag}"
+}
+
+resource "google_cloud_run_v2_service" "agent" {
+  project  = var.project_id
+  name     = "agent-observability-service"
+  location = var.region
+  labels   = { environment = var.environment }
+
+  # Permite que `make destroy` elimine el servicio.
+  deletion_protection = false
+
+  template {
+    service_account = google_service_account.runtime.email
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 5
+    }
+
+    containers {
+      image = local.image
+
+      ports {
+        container_port = 8080
+      }
+
+      env {
+        name  = "TELEMETRY_BACKEND"
+        value = "gcp"
+      }
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "OTEL_SERVICE_NAME"
+        value = "agent-observability-lab"
+      }
+      env {
+        name  = "TELEMETRY_TOPIC"
+        value = google_pubsub_topic.telemetry.name
+      }
+    }
+  }
+
+  depends_on = [
+    google_project_service.apis,
+    google_project_iam_member.runtime,
+  ]
+}
+
+# Solo el API Gateway puede invocar el servicio (sin acceso público directo).
+resource "google_cloud_run_v2_service_iam_member" "gateway_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.agent.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.gateway.email}"
+}
+
+resource "google_api_gateway_api" "agent" {
+  provider     = google-beta
+  project      = var.project_id
+  api_id       = "agent-lab-api"
+  display_name = "Agent lab API (${var.environment})"
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_api_gateway_api_config" "agent" {
+  provider             = google-beta
+  project              = var.project_id
+  api                  = google_api_gateway_api.agent.api_id
+  api_config_id_prefix = "agent-lab-cfg-"
+
+  openapi_documents {
+    document {
+      path = "openapi.yaml"
+      contents = base64encode(templatefile("${path.module}/openapi.yaml", {
+        cloud_run_url = google_cloud_run_v2_service.agent.uri
+      }))
+    }
+  }
+
+  gateway_config {
+    backend_config {
+      google_service_account = google_service_account.gateway.email
+    }
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "google_api_gateway_gateway" "agent" {
+  provider   = google-beta
+  project    = var.project_id
+  region     = var.region
+  api_config = google_api_gateway_api_config.agent.id
+  gateway_id = "agent-lab-gateway"
+  labels     = { environment = var.environment }
+}

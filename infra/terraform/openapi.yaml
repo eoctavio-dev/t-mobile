@@ -1,0 +1,53 @@
+swagger: "2.0"
+info:
+  title: agent-lab-api
+  description: Gateway in front of agent-observability-service.
+  version: "1.0.0"
+schemes:
+  - https
+produces:
+  - application/json
+consumes:
+  - application/json
+x-google-backend:
+  address: "${cloud_run_url}"
+  path_translation: APPEND_PATH_TO_ADDRESS
+paths:
+  /health:
+    get:
+      operationId: health
+      summary: Service health.
+      responses:
+        "200":
+          description: Service is healthy.
+  /agentes:
+    get:
+      operationId: listAgents
+      summary: List simulated agents.
+      responses:
+        "200":
+          description: Agents.
+  /metrics/summary:
+    get:
+      operationId: metricsSummary
+      summary: OpenTelemetry metrics summary.
+      responses:
+        "200":
+          description: Summary.
+  /agentes/{agent_id}/invoke:
+    post:
+      operationId: invokeAgent
+      summary: Invoke an agent.
+      parameters:
+        - name: agent_id
+          in: path
+          required: true
+          type: string
+        - name: body
+          in: body
+          required: true
+          schema:
+            type: object
+      responses:
+        "200":
+          description: Agent response.
