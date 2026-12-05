@@ -77,7 +77,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                     "/agentes/agent-support-0001/invoke", json={"prompt": "hola"}
                 )
 
-        delays_ms = [call.args[0] * 1000 for call in sleep.await_args_list]
+        # Cada invocación espera primero la latencia del agente y luego una por herramienta.
+        calls_per_invoke = 1 + len(profile.allowed_tools)
+        agent_calls = sleep.await_args_list[::calls_per_invoke]
+        delays_ms = [call.args[0] * 1000 for call in agent_calls]
+        self.assertEqual(len(sleep.await_args_list), 20 * calls_per_invoke)
         self.assertEqual(len(delays_ms), 20)
         for delay in delays_ms:
             self.assertGreaterEqual(delay, profile.base_latency_ms * 0.5)
