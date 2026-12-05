@@ -1,14 +1,16 @@
-"""Strategy Pattern: las tres propuestas arquitectónicas bajo evaluación."""
+"""Strategy Pattern ortogonal: gobernanza de logging (eje A) x OpenTelemetry (eje B)."""
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 DEFAULT_PATTERN = "hybrid_otel"
 
 
-class ArchStrategy(ABC):
+class LoggingGovernanceStrategy(ABC):
+    """Eje A: dónde se redacta la PII y cómo se enruta el log (capacidad)."""
+
     name: str
-    propagate_w3c: bool = True
-    structured_logs: bool = True
+    local_dlp: bool = True
 
     def __init__(self) -> None:
         self.active = 0
@@ -27,10 +29,11 @@ class ArchStrategy(ABC):
     def check_capacity(self) -> int | None: ...
 
 
-class CentralizedStrategy(ArchStrategy):
+class CentralizedSinksStrategy(LoggingGovernanceStrategy):
     """DLP central (semáforo) y límite de Log Sinks compartidos."""
 
-    name = "centralized"
+    name = "centralized_sinks"
+    local_dlp = False
 
     def __init__(self, dlp_slots: int = 8, sink_limit: int = 16) -> None:
         super().__init__()
@@ -53,12 +56,10 @@ class CentralizedStrategy(ArchStrategy):
             self.rejected = 0
 
 
-class BrokenOtelStrategy(ArchStrategy):
-    """Pierde la propagación W3C, emite logs sin correlación y limita Sinks."""
+class DecentralizedSinksStrategy(LoggingGovernanceStrategy):
+    """DLP local por agente, pero enrutamiento por Log Sinks con cuota."""
 
-    name = "broken_otel"
-    propagate_w3c = False
-    structured_logs = False
+    name = "decentralized_sinks"
 
     def __init__(self, sink_limit: int = 16) -> None:
         super().__init__()
@@ -68,20 +69,79 @@ class BrokenOtelStrategy(ArchStrategy):
         return 507 if self.active >= self.sink_limit else None
 
 
-class HybridOtelStrategy(ArchStrategy):
-    """DLP local, W3C intacto y Log Views (sin límite de Sinks)."""
+class HybridLogViewsStrategy(LoggingGovernanceStrategy):
+    """DLP local pre-logger y Log Views por agent_id/team_id (sin límite de Sinks)."""
 
-    name = "hybrid_otel"
+    name = "hybrid_log_views"
 
     def check_capacity(self) -> int | None:
         return None
 
 
-STRATEGIES: dict[str, ArchStrategy] = {
+@dataclass(frozen=True)
+class ObservabilityStrategy:
+    """Eje B: qué tramos conservan el contexto W3C y el log estructurado."""
+
+    name: str
+    propagate_to_agent: bool  # extract en el agente
+    propagate_to_tools: bool  # inject hacia las herramientas MCP
+    structured_logs: bool  # jsonPayload con trace/spanId intactos
+
+
+BROKEN_OTEL = ObservabilityStrategy("broken_otel", False, False, False)
+PARTIAL_OTEL = ObservabilityStrategy("partial_otel", True, False, True)
+W3C_FULL_OTEL = ObservabilityStrategy("w3c_full_otel", True, True, True)
+
+LOGGING_STRATEGIES: dict[str, LoggingGovernanceStrategy] = {
     strategy.name: strategy
-    for strategy in (CentralizedStrategy(), BrokenOtelStrategy(), HybridOtelStrategy())
+    for strategy in (
+        CentralizedSinksStrategy(),
+        DecentralizedSinksStrategy(),
+        HybridLogViewsStrategy(),
+    )
+}
+OTEL_STRATEGIES: dict[str, ObservabilityStrategy] = {
+    strategy.name: strategy for strategy in (BROKEN_OTEL, PARTIAL_OTEL, W3C_FULL_OTEL)
+}
+
+# X-Arch-Pattern (v0.05) mapeado a combinaciones predefinidas.
+LEGACY_PATTERNS: dict[str, tuple[str, str]] = {
+    "centralized": ("centralized_sinks", "w3c_full_otel"),
+    "broken_otel": ("decentralized_sinks", "broken_otel"),
+    "hybrid_otel": ("hybrid_log_views", "w3c_full_otel"),
 }
 
 
-def get_strategy(name: str | None) -> ArchStrategy | None:
-    return STRATEGIES.get(name or DEFAULT_PATTERN)
+@dataclass(frozen=True)
+class Combination:
+    logging: LoggingGovernanceStrategy
+    otel: ObservabilityStrategy
+    label: str  # valor de la etiqueta `arch_pattern` en las métricas
+
+    @property
+    def combination_id(self) -> str:
+        return f"{self.logging.name}+{self.otel.name}"
+
+
+def all_combination_ids() -> list[str]:
+    return [f"{a}+{b}" for a in LOGGING_STRATEGIES for b in OTEL_STRATEGIES]
+
+
+def resolve(
+    arch_pattern: str | None = None,
+    logging_name: str | None = None,
+    otel_name: str | None = None,
+) -> Combination | None:
+    """Devuelve la combinación pedida o None si algún valor es desconocido."""
+    legacy = arch_pattern or DEFAULT_PATTERN
+    if legacy not in LEGACY_PATTERNS:
+        return None
+    default_logging, default_otel = LEGACY_PATTERNS[legacy]
+    logging_strategy = LOGGING_STRATEGIES.get(logging_name or default_logging)
+    otel = OTEL_STRATEGIES.get(otel_name or default_otel)
+    if logging_strategy is None or otel is None:
+        return None
+    combination = Combination(logging_strategy, otel, label=legacy)
+    if logging_name or otel_name:
+        return Combination(logging_strategy, otel, label=combination.combination_id)
+    return combination

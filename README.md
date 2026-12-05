@@ -96,6 +96,7 @@ Con el entorno virtual activado (`source .venv/bin/activate`):
 | `make format-check` | Valida el formato con `ruff format --check .` sin modificar archivos.          |
 | `make verify`       | Ejecuta en secuencia `lint`, `format-check`, `test` y `coverage`.              |
 | `make benchmark`    | Carga concurrente sintética contra las 3 estrategias y tabla comparativa.      |
+| `make benchmark-matrix` | Corre la matriz Logging x OTel y genera `datasets/`.                       |
 
 El workflow [CI](.github/workflows/ci.yml) ejecuta `make install` y
 `make verify` en cada pull request y push hacia `main`. El job final
@@ -134,6 +135,42 @@ y teléfonos.
 
 Un valor desconocido devuelve `400`. `make benchmark` lanza 60 peticiones
 (concurrencia 20) por patrón y imprime la tabla comparativa.
+
+## Matriz de estrategias y datasets
+
+Dos ejes ortogonales (`app/strategies.py`), elegibles con las cabeceras
+`X-Logging-Strategy` y `X-Otel-Strategy` en `POST /agentes/{id}/invoke`:
+
+| Eje A (`X-Logging-Strategy`) | Comportamiento                                                  |
+| ---------------------------- | --------------------------------------------------------------- |
+| `centralized_sinks`          | DLP central con semáforo (429) y límite de Log Sinks (507).     |
+| `decentralized_sinks`        | DLP local, pero Log Sinks con cuota (507).                      |
+| `hybrid_log_views`           | DLP local pre-logger y Log Views por `agent_id`/`team_id`.      |
+
+| Eje B (`X-Otel-Strategy`) | Comportamiento                                                        |
+| ------------------------- | --------------------------------------------------------------------- |
+| `broken_otel`             | Sin extract/inject W3C; logs `textPayload` sin trace/spanId.          |
+| `partial_otel`            | W3C hasta el agente; se pierde el contexto al invocar herramientas.   |
+| `w3c_full_otel`           | Gateway -> Agent -> MCP con `jsonPayload` y correlación intacta.      |
+
+`X-Arch-Pattern` sigue funcionando: `centralized` = `centralized_sinks` +
+`w3c_full_otel`, `broken_otel` = `decentralized_sinks` + `broken_otel`,
+`hybrid_otel` (default) = `hybrid_log_views` + `w3c_full_otel`.
+
+`DeterministicModelAdapter` (`app/agent_engine.py`) elige por reglas de dominio
+la herramienta principal (`selected_tool`, siempre dentro de `allowed_tools`);
+se siguen ejecutando todas las permitidas. Cada herramienta MCP tiene latencia
+estocástica (`base_ms`, `jitter_ms`, `spike_probability`, `spike_multiplier`) y
+marca `mcp.tool.had_spike` en su span.
+
+`make benchmark-matrix` (o `POST /benchmark/matrix` con
+`{"runs": 3, "requests_per_run": 20, "concurrency": 20}`) ejecuta las 9
+combinaciones y escribe en `datasets/` `requests_dataset.csv`/`.jsonl` y
+`summary_dataset.csv` (columnas en [datasets/README.md](datasets/README.md)).
+La respuesta incluye `ranking` (menor `pii_leak_pct`, mayor éxito, mayor
+correlación, menor P95/P99) y `recommended_combination`. Los percentiles se
+calculan sobre peticiones exitosas; `e2e_correlation_pct` cuenta como no
+correlacionadas las rechazadas.
 
 ## Ejecutar las pruebas
 

@@ -64,3 +64,8 @@ def build_log_record(
         TRACE_FIELD: f"projects/{GCP_PROJECT}/traces/{trace_id}",
         SPAN_FIELD: span_id,
     }
+
+
+def strip_correlation(record: dict[str, object]) -> dict[str, object]:
+    """Redacción post-logger: borra trace/spanId y degrada a textPayload."""
+    return {"severity": record["severity"], "textPayload": record["message"]}
