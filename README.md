@@ -247,7 +247,68 @@ make docker-smoke   # arranca el contenedor y consulta /health
 docker run --rm -p 8080:8080 -e TELEMETRY_BACKEND=memory agent-observability-lab:local
 ```
 
-Esta etapa no despliega nada en GCP.
+La misma imagen arranca el servidor MCP con
+`-e APP_MODULE=mcp_server.main:app`.
+
+## Servidor MCP remoto (v0.08)
+
+`mcp_server` expone `GET /health` y `POST /mcp/rpc` con JSON-RPC 2.0:
+`tools/list` devuelve el catálogo y `tools/call` recibe `name`, `arguments` y
+`_meta`. Se aceptan `traceparent`/`tracestate` en cabeceras HTTP o en `_meta`;
+las cabeceras tienen prioridad. Los argumentos se redactan antes del log.
+La respuesta de `tools/call` incluye `mcp_trace_id` y `mcp_span_id`.
+Es un servidor simulado limitado a estos métodos JSON-RPC, no una
+implementación completa del protocolo MCP (no incluye inicialización ni SSE).
+
+| Variable | Default | Uso |
+| --- | --- | --- |
+| `APP_MODULE` | `app.main:app` | Módulo Uvicorn de la imagen; `mcp_server.main:app` para MCP. |
+| `MCP_MODE` | `local` | `local` ejecuta herramientas en proceso; `remote` usa HTTP. |
+| `MCP_SERVER_URL` | sin default | URL base del servidor cuando `MCP_MODE=remote`. |
+| `MCP_AUTH_TOKEN` | sin default | Token bearer opcional para el servidor MCP; requiere HTTPS. |
+
+Con `remote`, el agente propaga `traceparent` y `tracestate` solo con
+`w3c_full_otel`. `partial_otel` y `broken_otel` rompen el contexto hacia MCP
+intencionalmente. Para URLs HTTPS `*.run.app`, si no hay `MCP_AUTH_TOKEN`, el
+cliente intenta obtener un ID token de la cuenta de ejecución con audiencia
+`MCP_SERVER_URL`; si no puede obtenerlo registra un warning y una respuesta HTTP
+de autorización fallida se informa como error, no como éxito.
+
+Prueba offline entre aplicaciones ASGI: `make smoke-remote-mcp`. Para probar
+dos procesos HTTP locales, ejecuta `make run-mcp` en una terminal y, en otra:
+
+```bash
+MCP_MODE=remote MCP_SERVER_URL=http://127.0.0.1:8081 make run
+```
+
+En una tercera terminal:
+
+```bash
+curl -sS http://127.0.0.1:8080/agentes/agent-payments-0001/invoke \
+  -H 'Content-Type: application/json' \
+  -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' \
+  -H 'X-Otel-Strategy: w3c_full_otel' -d '{"prompt":"invoice"}'
+```
+
+`telemetry_debug.agent_trace_id` debe coincidir con `mcp_trace_id` de cada
+herramienta; los `mcp_span_id` son distintos de `agent_span_id`.
+
+En Cloud Run, Terraform configura el agente en modo remoto y despliega
+`mock-mcp-server` usando la misma imagen. `mcp_enable_cloud_trace` es `false`
+por defecto y puede habilitarse mediante `TF_VAR_mcp_enable_cloud_trace=true`.
+La cuenta de ejecución del agente necesita permiso de invocar el servicio MCP,
+y quien pruebe directamente cada servicio también necesita autorización. Un
+token por sí solo **no concede** esos permisos: deben existir previamente o ser
+concedidos por un administrador fuera de este Terraform, sin llaves estáticas.
+Por ejemplo, con autorización ya concedida:
+
+```bash
+MCP_URL="$(terraform -chdir=infra/terraform output -raw mcp_server_url)"
+curl -sS "${MCP_URL}/mcp/rpc" \
+  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
 
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 
@@ -260,13 +321,14 @@ Docker con el daemon activo; `DRY_RUN=1` solo imprime los comandos). Variables:
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | `make deploy`  | Valida herramientas y autenticación, inicializa Terraform, crea APIs y Artifact Registry, construye y sube la imagen con Docker local y aplica la topología. |
 | `make update`  | Construye y sube con Docker local una imagen con tag `timestamp-gitsha` y aplica `-var image_tag=<tag>`. |
-| `make destroy` | Pide confirmación (o `--force`), `terraform destroy` y verifica que no quede el servicio Cloud Run. |
+| `make destroy` | Pide confirmación (o `--force`), `terraform destroy` y verifica que no queden los dos servicios Cloud Run. |
 
 Recursos creados:
 
 ```text
 Cliente -> API Gateway (sa-agent-lab-gateway) -> Cloud Run agent-observability-service
                                                    (sa-agent-lab-runtime, TELEMETRY_BACKEND=gcp)
+                                                   -> Cloud Run mock-mcp-server (JSON-RPC)
    Cloud Run -> Cloud Trace / Monitoring / Cloud Logging
    Pub/Sub agent-telemetry-events --(bigquery_config)--> BigQuery telemetry_lab.simulation_traces
         \--> dead letter: agent-telemetry-dlq

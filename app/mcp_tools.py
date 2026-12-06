@@ -1,11 +1,19 @@
 import asyncio
+import logging
+import os
 import random
+import uuid
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
+import httpx
+from google.auth.exceptions import GoogleAuthError
 from opentelemetry.propagate import extract
 
 from app import dlp, metrics, telemetry
-from app.model import AgentProfile
+from app.model import AgentProfile, ToolResult
+
+logger = logging.getLogger("agent-observability-lab.mcp-client")
 
 TOOL_CATALOG: dict[str, dict[str, object]] = {
     "network_diagnostics": {"hops": 7, "packet_loss_pct": 0.4, "verdict": "degraded"},
@@ -50,7 +58,7 @@ def sample_latency(tool_name: str) -> tuple[float, bool]:
     return max(latency, 1.0), had_spike
 
 
-async def run_tool(
+async def _run_local_tool(
     tool_name: str,
     *,
     profile: AgentProfile,
@@ -113,3 +121,186 @@ async def run_tool(
         "span_id": span_id,
     }
     return result, record
+
+
+class LocalMCPClient:
+    async def run_tool(
+        self,
+        tool_name: str,
+        *,
+        profile: AgentProfile,
+        prompt: str,
+        headers: dict[str, str],
+        structured_logs: bool = True,
+        arch_pattern: str = "unspecified",
+        logging_strategy: str | None = None,
+        otel_strategy: str | None = None,
+    ) -> tuple[dict[str, object], dict[str, object]]:
+        return await _run_local_tool(
+            tool_name,
+            profile=profile,
+            prompt=prompt,
+            headers=headers,
+            structured_logs=structured_logs,
+            arch_pattern=arch_pattern,
+            logging_strategy=logging_strategy,
+            otel_strategy=otel_strategy,
+        )
+
+
+class RemoteHttpMCPClient:
+    def __init__(self, server_url: str) -> None:
+        parsed = urlsplit(server_url)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError(
+                "MCP_SERVER_URL must be an HTTP(S) URL without credentials"
+            )
+        self.server_url = server_url.rstrip("/")
+        self.parsed = parsed
+
+    async def _auth_token(self) -> str | None:
+        token = os.getenv("MCP_AUTH_TOKEN")
+        if token:
+            if self.parsed.scheme != "https":
+                raise ValueError("MCP_AUTH_TOKEN requires an HTTPS MCP_SERVER_URL")
+            return token
+        if self.parsed.scheme != "https" or not self.parsed.hostname.endswith(
+            ".run.app"
+        ):
+            return None
+
+        from google.auth.transport.requests import Request
+        from google.oauth2.id_token import fetch_id_token
+
+        try:
+            return await asyncio.to_thread(fetch_id_token, Request(), self.server_url)
+        except (GoogleAuthError, OSError, ValueError) as error:
+            logger.warning(
+                "Unable to obtain MCP identity token (%s)", type(error).__name__
+            )
+            return None
+
+    async def run_tool(
+        self,
+        tool_name: str,
+        *,
+        profile: AgentProfile,
+        prompt: str,
+        headers: dict[str, str],
+        structured_logs: bool = True,
+        arch_pattern: str = "unspecified",
+        logging_strategy: str | None = None,
+        otel_strategy: str | None = None,
+    ) -> tuple[dict[str, object], dict[str, object]]:
+        outbound_headers = dict(headers)
+        token = await self._auth_token()
+        if token:
+            outbound_headers["Authorization"] = f"Bearer {token}"
+        request_id = uuid.uuid4().hex
+        metadata: dict[str, object] = {
+            "agent_id": profile.agent_id,
+            "team_id": profile.team_id,
+            "structured_logs": structured_logs,
+            "arch_pattern": arch_pattern,
+            "logging_strategy": logging_strategy,
+            "otel_strategy": otel_strategy,
+        }
+        for key in ("traceparent", "tracestate"):
+            if key in headers:
+                metadata[key] = headers[key]
+        payload = {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": "tools/call",
+            "params": {
+                "name": tool_name,
+                "arguments": {"prompt": prompt},
+                "_meta": metadata,
+            },
+        }
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{self.server_url}/mcp/rpc", json=payload, headers=outbound_headers
+            )
+            response.raise_for_status()
+            body = response.json()
+        if not isinstance(body, dict) or body.get("jsonrpc") != "2.0":
+            raise ValueError("Invalid MCP JSON-RPC response")
+        if body.get("id") != request_id:
+            raise ValueError("MCP JSON-RPC response ID does not match request")
+        if "error" in body:
+            error = body["error"]
+            if (
+                not isinstance(error, dict)
+                or not isinstance(error.get("code"), int)
+                or isinstance(error["code"], bool)
+                or not isinstance(error.get("message"), str)
+            ):
+                raise ValueError("Invalid MCP JSON-RPC error")
+            raise RuntimeError(
+                f"MCP JSON-RPC error {error['code']}: {dlp.mask_pii(error['message'])}"
+            )
+        result = body.get("result")
+        if not isinstance(result, dict):
+            raise TypeError("MCP JSON-RPC response has no result")
+        tool_result = ToolResult.model_validate(result.get("tool_result"))
+        record = result.get("log_payload")
+        if (
+            tool_result.tool != tool_name
+            or not isinstance(record, dict)
+            or result.get("mcp_trace_id") != tool_result.trace_id
+            or not isinstance(result.get("mcp_span_id"), str)
+        ):
+            raise ValueError("MCP JSON-RPC response contains invalid tool data")
+        metrics.record_tool(
+            tool_name=tool_name,
+            arch_pattern=arch_pattern,
+            latency_ms=tool_result.latency_ms,
+            had_spike=tool_result.had_spike,
+        )
+        return (
+            tool_result.model_copy(
+                update={
+                    "mcp_trace_id": result["mcp_trace_id"],
+                    "mcp_span_id": result["mcp_span_id"],
+                }
+            ).model_dump(),
+            record,
+        )
+
+
+async def run_tool(
+    tool_name: str,
+    *,
+    profile: AgentProfile,
+    prompt: str,
+    headers: dict[str, str],
+    structured_logs: bool = True,
+    arch_pattern: str = "unspecified",
+    logging_strategy: str | None = None,
+    otel_strategy: str | None = None,
+) -> tuple[dict[str, object], dict[str, object]]:
+    mode = os.getenv("MCP_MODE", "local").strip().lower()
+    if mode == "local":
+        client = LocalMCPClient()
+    elif mode == "remote":
+        client = RemoteHttpMCPClient(os.getenv("MCP_SERVER_URL", ""))
+    else:
+        raise ValueError("MCP_MODE must be local or remote")
+    return await client.run_tool(
+        tool_name,
+        profile=profile,
+        prompt=prompt,
+        headers=headers,
+        structured_logs=structured_logs,
+        arch_pattern=arch_pattern,
+        logging_strategy=logging_strategy,
+        otel_strategy=otel_strategy,
+    )

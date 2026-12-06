@@ -156,8 +156,8 @@ async def _execute(
         "agent.invoke", context=parent_context
     ) as agent_span:
         agent_context = agent_span.get_span_context()
-        trace_id = format(agent_context.trace_id, "032x")
-        span_id = format(agent_context.span_id, "016x")
+        agent_trace_id = trace_id = format(agent_context.trace_id, "032x")
+        agent_span_id = span_id = format(agent_context.span_id, "016x")
 
         # Latencia dinámica: base_latency_ms ± LATENCY_JITTER
         latency_ms = profile.base_latency_ms * random.uniform(
@@ -234,5 +234,7 @@ async def _execute(
             and dlp.TRACE_FIELD in log_payload
             and dlp.SPAN_FIELD in log_payload,
             log_payload=log_payload,
+            agent_trace_id=agent_trace_id,
+            agent_span_id=agent_span_id,
         ),
     )

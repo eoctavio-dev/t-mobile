@@ -2,6 +2,54 @@ locals {
   image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/agent-observability-service:${var.image_tag}"
 }
 
+resource "google_cloud_run_v2_service" "mcp_server" {
+  project             = var.project_id
+  name                = "mock-mcp-server"
+  location            = var.region
+  labels              = { environment = var.environment }
+  deletion_protection = false
+
+  template {
+    service_account = var.runtime_service_account != null ? var.runtime_service_account : google_service_account.runtime.email
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 5
+    }
+
+    containers {
+      image = local.image
+
+      ports {
+        container_port = 8080
+      }
+
+      env {
+        name  = "APP_MODULE"
+        value = "mcp_server.main:app"
+      }
+      env {
+        name  = "TELEMETRY_BACKEND"
+        value = "gcp"
+      }
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "OTEL_SERVICE_NAME"
+        value = "mock-mcp-server"
+      }
+      env {
+        name  = "ENABLE_CLOUD_TRACE"
+        value = tostring(var.mcp_enable_cloud_trace)
+      }
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
 resource "google_cloud_run_v2_service" "agent" {
   project  = var.project_id
   name     = "agent-observability-service"
@@ -41,6 +89,14 @@ resource "google_cloud_run_v2_service" "agent" {
       env {
         name  = "TELEMETRY_TOPIC"
         value = google_pubsub_topic.telemetry.name
+      }
+      env {
+        name  = "MCP_MODE"
+        value = "remote"
+      }
+      env {
+        name  = "MCP_SERVER_URL"
+        value = google_cloud_run_v2_service.mcp_server.uri
       }
     }
   }

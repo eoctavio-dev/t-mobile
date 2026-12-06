@@ -11,6 +11,7 @@ REGION="${REGION:-us-central1}"
 REPO="agent-lab"
 IMAGE_NAME="agent-observability-service"
 SERVICE="agent-observability-service"
+MCP_SERVICE="mock-mcp-server"
 DRY_RUN="${DRY_RUN:-0}"
 
 export TF_VAR_project_id="${PROJECT_ID}"
@@ -111,17 +112,19 @@ cmd_destroy() {
   tf_init
   run terraform -chdir="${TF_DIR}" destroy -auto-approve -input=false
   log "Verifying that no Cloud Run service is left"
-  if [ "${DRY_RUN}" != "1" ]; then
-    local remaining
-    remaining="$(gcloud run services list --project "${PROJECT_ID}" --region "${REGION}" \
-      --filter="metadata.name=${SERVICE}" --format='value(metadata.name)')"
-    if [ -n "${remaining}" ]; then
-      echo "error: Cloud Run service still active: ${remaining}" >&2
-      exit 1
+  local service remaining
+  for service in "${SERVICE}" "${MCP_SERVICE}"; do
+    if [ "${DRY_RUN}" != "1" ]; then
+      remaining="$(gcloud run services list --project "${PROJECT_ID}" --region "${REGION}" \
+        --filter="metadata.name=${service}" --format='value(metadata.name)')"
+      if [ -n "${remaining}" ]; then
+        echo "error: Cloud Run service still active: ${remaining}" >&2
+        exit 1
+      fi
+    else
+      echo "+ gcloud run services list --project ${PROJECT_ID} --region ${REGION} --filter=metadata.name=${service}"
     fi
-  else
-    echo "+ gcloud run services list --project ${PROJECT_ID} --region ${REGION} --filter=metadata.name=${SERVICE}"
-  fi
+  done
   log "Destroy completed"
 }
 

@@ -28,6 +28,12 @@ variable "runtime_service_account" {
   default     = null
 }
 
+variable "mcp_enable_cloud_trace" {
+  description = "Enable Cloud Trace export from the MCP server."
+  type        = bool
+  default     = false
+}
+
 variable "github_repo" {
   description = "GitHub repository (owner/repo) allowed to deploy through Workload Identity Federation."
   type        = string
