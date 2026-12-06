@@ -1,0 +1,359 @@
+import json
+import os
+import unittest
+from unittest import mock
+
+import httpx
+from google.auth.exceptions import DefaultCredentialsError
+
+from app import dlp, mcp_tools, telemetry
+from app.agents import AGENTS
+from app.main import app as agent_app
+from mcp_server.main import app as mcp_app
+
+TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+TRACEPARENT = f"00-{TRACE_ID}-00f067aa0ba902b7-01"
+
+
+class MCPServerTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=mcp_app), base_url="http://mcp"
+        )
+
+    async def asyncTearDown(self) -> None:
+        await self.client.aclose()
+
+    async def test_health_and_tool_list(self) -> None:
+        response = await self.client.get("/health")
+        self.assertEqual(response.json()["service"], "mock-mcp-server")
+        response = await self.client.post(
+            "/mcp/rpc", json={"jsonrpc": "2.0", "id": 7, "method": "tools/list"}
+        )
+        self.assertEqual(response.json()["id"], 7)
+        names = {tool["name"] for tool in response.json()["result"]["tools"]}
+        self.assertEqual(names, set(mcp_tools.TOOL_CATALOG))
+
+    async def test_call_uses_header_or_metadata_and_sanitizes_arguments(self) -> None:
+        arguments = {
+            "prompt": "mail jane.doe@example.com, ssn 123-45-6789",
+            "nested": {"phone": "555-123-4567"},
+        }
+        for headers, meta in (
+            ({"traceparent": TRACEPARENT, "tracestate": "vendor=value"}, {}),
+            ({}, {"traceparent": TRACEPARENT, "tracestate": "vendor=value"}),
+            (
+                {"traceparent": TRACEPARENT, "tracestate": "vendor=value"},
+                {
+                    "traceparent": "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-aaaaaaaaaaaaaaaa-01",
+                    "tracestate": "other=value",
+                },
+            ),
+        ):
+            payload = {
+                "jsonrpc": "2.0",
+                "id": "call",
+                "method": "tools/call",
+                "params": {
+                    "name": "billing_lookup",
+                    "arguments": arguments,
+                    "_meta": meta,
+                },
+            }
+            telemetry.span_exporter.clear()
+            with self.assertLogs(telemetry.mcp_logger, level="INFO") as captured:
+                response = await self.client.post(
+                    "/mcp/rpc", json=payload, headers=headers
+                )
+            body = response.json()
+            result = body["result"]
+            self.assertEqual(result["mcp_trace_id"], TRACE_ID)
+            self.assertNotEqual(result["mcp_span_id"], "00f067aa0ba902b7")
+            span = next(
+                span
+                for span in telemetry.span_exporter.get_finished_spans()
+                if span.name == "mcp.rpc.tools_call"
+            )
+            self.assertEqual(span.parent.trace_state.get("vendor"), "value")
+            for secret in ("jane.doe@example.com", "123-45-6789", "555-123-4567"):
+                self.assertNotIn(secret, "\n".join(captured.output))
+                self.assertNotIn(secret, json.dumps(result))
+            self.assertIn(dlp.TRACE_FIELD, result["log_payload"])
+
+    async def test_json_rpc_errors_and_notifications(self) -> None:
+        cases = [
+            ({"jsonrpc": "2.0", "id": 1, "method": "missing"}, -32601),
+            (
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {"name": "unknown"},
+                },
+                -32602,
+            ),
+            ({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": []}, -32602),
+            (
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "billing_lookup",
+                        "_meta": {"structured_logs": "yes"},
+                    },
+                },
+                -32602,
+            ),
+            ({"id": 5, "method": "tools/list"}, -32600),
+            ([], -32600),
+        ]
+        for payload, code in cases:
+            with self.subTest(payload=payload):
+                result = await self.client.post("/mcp/rpc", json=payload)
+                self.assertEqual(result.json()["error"]["code"], code)
+        result = await self.client.post("/mcp/rpc", content=b"{")
+        self.assertEqual(result.json()["error"]["code"], -32700)
+        result = await self.client.post(
+            "/mcp/rpc", json={"jsonrpc": "2.0", "method": "tools/list"}
+        )
+        self.assertEqual(result.status_code, 204)
+        result = await self.client.post(
+            "/mcp/rpc",
+            json=[
+                {"jsonrpc": "2.0", "method": "tools/list"},
+                {"jsonrpc": "2.0", "id": 8, "method": "tools/list"},
+            ],
+        )
+        self.assertEqual(len(result.json()), 1)
+        self.assertEqual(result.json()[0]["id"], 8)
+
+    async def test_internal_failure_returns_safe_json_rpc_error(self) -> None:
+        with (
+            mock.patch(
+                "mcp_server.tools.call_tool",
+                side_effect=RuntimeError("jane.doe@example.com"),
+            ),
+            self.assertLogs(
+                "agent-observability-lab.mcp-server", level="ERROR"
+            ) as logs,
+        ):
+            result = await self.client.post(
+                "/mcp/rpc",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 9,
+                    "method": "tools/call",
+                    "params": {"name": "billing_lookup"},
+                },
+            )
+        self.assertEqual(result.json()["error"]["code"], -32603)
+        self.assertNotIn("jane.doe@example.com", result.text + "".join(logs.output))
+
+
+class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_agent_to_remote_service_preserves_or_breaks_context(self) -> None:
+        real_client = httpx.AsyncClient
+        agent = real_client(
+            transport=httpx.ASGITransport(app=agent_app), base_url="http://agent"
+        )
+
+        def remote_client(**kwargs: object) -> httpx.AsyncClient:
+            return real_client(transport=httpx.ASGITransport(app=mcp_app), **kwargs)
+
+        with (
+            mock.patch.dict(
+                os.environ, {"MCP_MODE": "remote", "MCP_SERVER_URL": "http://mcp"}
+            ),
+            mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=remote_client),
+            self.assertLogs(telemetry.mcp_logger, level="INFO"),
+        ):
+            async with agent:
+                for strategy, correlated, agent_propagated in (
+                    ("w3c_full_otel", True, True),
+                    ("partial_otel", False, True),
+                    ("broken_otel", False, False),
+                ):
+                    telemetry.span_exporter.clear()
+                    response = await agent.post(
+                        "/agentes/agent-payments-0001/invoke",
+                        headers={
+                            "traceparent": TRACEPARENT,
+                            "tracestate": "vendor=value",
+                            "X-Otel-Strategy": strategy,
+                        },
+                        json={"prompt": "invoice for jane.doe@example.com"},
+                    )
+                    self.assertEqual(response.status_code, 200, response.text)
+                    result = response.json()
+                    debug = result["telemetry_debug"]
+                    self.assertIs(debug["correlated"], correlated)
+                    self.assertEqual(
+                        debug["agent_trace_id"] == TRACE_ID, agent_propagated
+                    )
+                    for tool in result["tools_executed"]:
+                        self.assertEqual(
+                            tool["mcp_trace_id"] == debug["agent_trace_id"], correlated
+                        )
+                        self.assertNotEqual(tool["mcp_span_id"], debug["agent_span_id"])
+                    spans = telemetry.span_exporter.get_finished_spans()
+                    rpc = next(
+                        span for span in spans if span.name == "mcp.rpc.tools_call"
+                    )
+                    if correlated:
+                        self.assertEqual(
+                            format(rpc.parent.span_id, "016x"), debug["agent_span_id"]
+                        )
+                        self.assertEqual(rpc.parent.trace_state.get("vendor"), "value")
+                    else:
+                        self.assertIsNone(rpc.parent)
+
+    async def test_remote_errors_are_not_silently_ignored(self) -> None:
+        async def reject(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(403, request=request)
+
+        real_client = httpx.AsyncClient
+        with mock.patch(
+            "app.mcp_tools.httpx.AsyncClient",
+            side_effect=lambda **kwargs: real_client(
+                transport=httpx.MockTransport(reject), **kwargs
+            ),
+        ):
+            client = mcp_tools.RemoteHttpMCPClient("http://mcp")
+            with self.assertRaises(httpx.HTTPStatusError):
+                await client.run_tool(
+                    "billing_lookup",
+                    profile=AGENTS["agent-payments-0001"],
+                    prompt="invoice",
+                    headers={},
+                )
+
+        async def rpc_error(request: httpx.Request) -> httpx.Response:
+            request_id = json.loads(request.content)["id"]
+            return httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "error": {"code": -32601, "message": "Method not found"},
+                },
+            )
+
+        with (
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: real_client(
+                    transport=httpx.MockTransport(rpc_error), **kwargs
+                ),
+            ),
+            self.assertRaisesRegex(RuntimeError, "MCP JSON-RPC error"),
+        ):
+            await mcp_tools.RemoteHttpMCPClient("http://mcp").run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={},
+            )
+
+    async def test_invalid_remote_mode_url_and_rpc_response_fail(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"MCP_MODE": "invalid"}),
+            self.assertRaisesRegex(ValueError, "MCP_MODE"),
+        ):
+            await mcp_tools.run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={},
+            )
+        for url in ("", "ftp://mcp", "https://user:password@mcp", "https://mcp/?q=1"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                mcp_tools.RemoteHttpMCPClient(url)
+
+        async def bad_response(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200, json={"jsonrpc": "2.0", "id": "wrong", "result": {}}
+            )
+
+        real_client = httpx.AsyncClient
+        with (
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: real_client(
+                    transport=httpx.MockTransport(bad_response), **kwargs
+                ),
+            ),
+            self.assertRaisesRegex(ValueError, "ID does not match"),
+        ):
+            await mcp_tools.RemoteHttpMCPClient("http://mcp").run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={},
+            )
+
+    async def test_token_selection_and_missing_credentials(self) -> None:
+        with mock.patch.dict(os.environ, {"MCP_AUTH_TOKEN": "example"}):
+            self.assertEqual(
+                await mcp_tools.RemoteHttpMCPClient(
+                    "https://mcp.example"
+                )._auth_token(),
+                "example",
+            )
+            with self.assertRaises(ValueError):
+                await mcp_tools.RemoteHttpMCPClient("http://mcp")._auth_token()
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch(
+                "google.oauth2.id_token.fetch_id_token", return_value="identity-token"
+            ) as fetch,
+        ):
+            token = await mcp_tools.RemoteHttpMCPClient(
+                "https://service.run.app"
+            )._auth_token()
+            self.assertEqual(token, "identity-token")
+            self.assertEqual(fetch.call_args.args[1], "https://service.run.app")
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch(
+                "google.oauth2.id_token.fetch_id_token",
+                side_effect=DefaultCredentialsError("no ADC"),
+            ) as fetch,
+            self.assertLogs(mcp_tools.logger, level="WARNING"),
+        ):
+            token = await mcp_tools.RemoteHttpMCPClient(
+                "https://service.run.app"
+            )._auth_token()
+            self.assertIsNone(token)
+            self.assertEqual(fetch.call_args.args[1], "https://service.run.app")
+
+    async def test_remote_request_carries_bearer_and_trace_metadata(self) -> None:
+        captured: list[httpx.Request] = []
+
+        async def reject(request: httpx.Request) -> httpx.Response:
+            captured.append(request)
+            return httpx.Response(403, request=request)
+
+        real_client = httpx.AsyncClient
+        with (
+            mock.patch.dict(os.environ, {"MCP_AUTH_TOKEN": "example"}),
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: real_client(
+                    transport=httpx.MockTransport(reject), **kwargs
+                ),
+            ),
+            self.assertRaises(httpx.HTTPStatusError),
+        ):
+            await mcp_tools.RemoteHttpMCPClient("https://mcp.example").run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={"traceparent": TRACEPARENT, "tracestate": "vendor=value"},
+            )
+        request = captured[0]
+        self.assertEqual(request.headers["authorization"], "Bearer example")
+        self.assertEqual(request.headers["traceparent"], TRACEPARENT)
+        metadata = json.loads(request.content)["params"]["_meta"]
+        self.assertEqual(metadata["traceparent"], TRACEPARENT)
+        self.assertEqual(metadata["tracestate"], "vendor=value")

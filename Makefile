@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy
+.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy
 
 IMAGE ?= agent-observability-lab:local
 
@@ -10,11 +10,17 @@ install:
 run:
 	$(PYTHON) -m uvicorn app.main:app --host 127.0.0.1 --port 8080
 
+run-mcp:
+	$(PYTHON) -m uvicorn mcp_server.main:app --host 127.0.0.1 --port 8081
+
+smoke-remote-mcp:
+	$(PYTHON) -m unittest discover -s tests -p test_remote_mcp_service.py -v
+
 test:
 	$(PYTHON) -m unittest discover -s tests -v
 
 coverage:
-	$(PYTHON) -m coverage run --branch --source=app -m unittest discover -s tests -v
+	$(PYTHON) -m coverage run --branch --source=app,mcp_server -m unittest discover -s tests -v
 	$(PYTHON) -m coverage report --fail-under=90
 
 lint:

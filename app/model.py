@@ -23,6 +23,8 @@ class ToolResult(BaseModel):
     result: dict[str, object]
     trace_id: str
     span_id: str
+    mcp_trace_id: str | None = None
+    mcp_span_id: str | None = None
 
 
 class TelemetryDebug(BaseModel):
@@ -33,6 +35,8 @@ class TelemetryDebug(BaseModel):
     correlated: bool
     structured_log: bool
     log_payload: dict[str, object]
+    agent_trace_id: str | None = None
+    agent_span_id: str | None = None
 
 
 class AgentResponse(BaseModel):

@@ -163,6 +163,16 @@ class TerraformStructureTests(unittest.TestCase):
             self.assertIn(f'output "{output}"', outputs)
         self.assertNotIn('output "workload_identity_provider"', outputs)
 
+    def test_remote_mcp_cloud_run_has_no_iam_binding(self) -> None:
+        compute = active_tf("compute_and_gateway.tf")
+        self.assertIn('resource "google_cloud_run_v2_service" "mcp_server"', compute)
+        self.assertIn('value = "mcp_server.main:app"', compute)
+        self.assertIn('name  = "MCP_MODE"', compute)
+        self.assertIn("value = google_cloud_run_v2_service.mcp_server.uri", compute)
+        self.assertIn("value = tostring(var.mcp_enable_cloud_trace)", compute)
+        self.assertNotIn('resource "google_cloud_run_v2_service_iam_member"', compute)
+        self.assertIn('output "mcp_server_url"', active_tf("outputs.tf"))
+
     def test_openapi_is_valid_yaml_routing_to_cloud_run(self) -> None:
         spec = yaml.safe_load((TF_DIR / "openapi.yaml").read_text())
         self.assertEqual(spec["swagger"], "2.0")
@@ -216,6 +226,7 @@ class LifecycleScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("destroy -auto-approve", result.stdout)
         self.assertIn("gcloud run services list", result.stdout)
+        self.assertIn("metadata.name=mock-mcp-server", result.stdout)
 
     def test_unknown_subcommand_prints_usage(self) -> None:
         result = self.run_script("bogus")

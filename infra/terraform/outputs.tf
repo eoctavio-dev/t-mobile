@@ -3,6 +3,11 @@ output "cloud_run_url" {
   value       = google_cloud_run_v2_service.agent.uri
 }
 
+output "mcp_server_url" {
+  description = "Direct URL of the MCP Cloud Run service (IAM protected)."
+  value       = google_cloud_run_v2_service.mcp_server.uri
+}
+
 output "api_gateway_url" {
   description = "Public API Gateway URL."
   value       = "https://${google_api_gateway_gateway.agent.default_hostname}"
