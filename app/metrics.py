@@ -17,7 +17,7 @@ SERVICE_NAME = settings.otel_service_name()
 BUCKET_BOUNDS_MS = [
     5, 10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 2500,
 ]  # fmt: skip
-LOSS_REASONS = ("broken_trace_context", "unstructured_log")
+LOSS_REASONS = ("broken_trace_context", "unstructured_log", "mcp_access_denied")
 
 reader: InMemoryMetricReader
 duration_histogram = None

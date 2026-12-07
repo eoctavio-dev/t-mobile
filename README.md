@@ -269,10 +269,17 @@ implementación completa del protocolo MCP (no incluye inicialización ni SSE).
 
 Con `remote`, el agente propaga `traceparent` y `tracestate` solo con
 `w3c_full_otel`. `partial_otel` y `broken_otel` rompen el contexto hacia MCP
-intencionalmente. Para URLs HTTPS `*.run.app`, si no hay `MCP_AUTH_TOKEN`, el
+intencionalmente. Para URLs HTTPS, si no hay `MCP_AUTH_TOKEN`, el
 cliente intenta obtener un ID token de la cuenta de ejecución con audiencia
 `MCP_SERVER_URL`; si no puede obtenerlo registra un warning y una respuesta HTTP
-de autorización fallida se informa como error, no como éxito.
+403 ejecuta la herramienta localmente, registrando un warning. En HTTP local no
+se envían tokens. Los demás errores HTTP y de conexión se propagan.
+
+El fallback conserva los spans, logs sanitizados y métricas locales, pero no
+representa un salto remoto real: la herramienta incluye `mcp_fallback: true`,
+la correlación E2E es `false` y la métrica `mcp_access_denied` registra el
+rechazo. Se necesita `roles/run.invoker` para que la invocación realmente
+alcance el servidor MCP; el fallback no cambia los permisos IAM.
 
 Prueba offline entre aplicaciones ASGI: `make smoke-remote-mcp`. Para probar
 dos procesos HTTP locales, ejecuta `make run-mcp` en una terminal y, en otra:

@@ -171,9 +171,7 @@ class RemoteHttpMCPClient:
             if self.parsed.scheme != "https":
                 raise ValueError("MCP_AUTH_TOKEN requires an HTTPS MCP_SERVER_URL")
             return token
-        if self.parsed.scheme != "https" or not self.parsed.hostname.endswith(
-            ".run.app"
-        ):
+        if self.parsed.scheme != "https":
             return None
 
         from google.auth.transport.requests import Request
@@ -225,12 +223,31 @@ class RemoteHttpMCPClient:
                 "_meta": metadata,
             },
         }
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                f"{self.server_url}/mcp/rpc", json=payload, headers=outbound_headers
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
+                    f"{self.server_url}/mcp/rpc", json=payload, headers=outbound_headers
+                )
+                response.raise_for_status()
+                body = response.json()
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code != 403:
+                raise
+            logger.warning(
+                "MCP server returned HTTP 403; executing tool locally instead"
             )
-            response.raise_for_status()
-            body = response.json()
+            result, record = await LocalMCPClient().run_tool(
+                tool_name,
+                profile=profile,
+                prompt=prompt,
+                headers=headers,
+                structured_logs=structured_logs,
+                arch_pattern=arch_pattern,
+                logging_strategy=logging_strategy,
+                otel_strategy=otel_strategy,
+            )
+            result["mcp_fallback"] = True
+            return result, record
         if not isinstance(body, dict) or body.get("jsonrpc") != "2.0":
             raise ValueError("Invalid MCP JSON-RPC response")
         if body.get("id") != request_id:

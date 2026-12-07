@@ -1,12 +1,13 @@
 import json
 import os
+import tempfile
 import unittest
 from unittest import mock
 
 import httpx
 from google.auth.exceptions import DefaultCredentialsError
 
-from app import dlp, mcp_tools, telemetry
+from app import dlp, mcp_tools, metrics, telemetry
 from app.agents import AGENTS
 from app.main import app as agent_app
 from mcp_server.main import app as mcp_app
@@ -210,7 +211,7 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_remote_errors_are_not_silently_ignored(self) -> None:
         async def reject(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(403, request=request)
+            return httpx.Response(500, request=request)
 
         real_client = httpx.AsyncClient
         with mock.patch(
@@ -227,6 +228,25 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     prompt="invoice",
                     headers={},
                 )
+
+        async def connection_failure(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("unavailable", request=request)
+
+        with (
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: real_client(
+                    transport=httpx.MockTransport(connection_failure), **kwargs
+                ),
+            ),
+            self.assertRaises(httpx.ConnectError),
+        ):
+            await mcp_tools.RemoteHttpMCPClient("http://mcp").run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={},
+            )
 
         async def rpc_error(request: httpx.Request) -> httpx.Response:
             request_id = json.loads(request.content)["id"]
@@ -308,11 +328,10 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 "google.oauth2.id_token.fetch_id_token", return_value="identity-token"
             ) as fetch,
         ):
-            token = await mcp_tools.RemoteHttpMCPClient(
-                "https://service.run.app"
-            )._auth_token()
-            self.assertEqual(token, "identity-token")
-            self.assertEqual(fetch.call_args.args[1], "https://service.run.app")
+            for url in ("https://service.run.app", "https://mcp.example"):
+                token = await mcp_tools.RemoteHttpMCPClient(url)._auth_token()
+                self.assertEqual(token, "identity-token")
+                self.assertEqual(fetch.call_args.args[1], url)
         with (
             mock.patch.dict(os.environ, {}, clear=True),
             mock.patch(
@@ -332,7 +351,7 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         async def reject(request: httpx.Request) -> httpx.Response:
             captured.append(request)
-            return httpx.Response(403, request=request)
+            return httpx.Response(401, request=request)
 
         real_client = httpx.AsyncClient
         with (
@@ -357,3 +376,168 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
         metadata = json.loads(request.content)["params"]["_meta"]
         self.assertEqual(metadata["traceparent"], TRACEPARENT)
         self.assertEqual(metadata["tracestate"], "vendor=value")
+
+    async def test_forbidden_falls_back_to_local_without_false_remote_correlation(
+        self,
+    ) -> None:
+        captured: list[httpx.Request] = []
+
+        async def reject(request: httpx.Request) -> httpx.Response:
+            captured.append(request)
+            return httpx.Response(403, request=request)
+
+        real_client = httpx.AsyncClient
+        agent = real_client(
+            transport=httpx.ASGITransport(app=agent_app), base_url="http://agent"
+        )
+        metrics.configure()
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_MODE": "remote",
+                    "MCP_SERVER_URL": "https://service.run.app",
+                },
+                clear=True,
+            ),
+            mock.patch(
+                "google.oauth2.id_token.fetch_id_token", return_value="identity-token"
+            ) as fetch,
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: real_client(
+                    transport=httpx.MockTransport(reject), **kwargs
+                ),
+            ),
+            self.assertLogs(mcp_tools.logger, level="WARNING") as warnings,
+            self.assertLogs(telemetry.mcp_logger, level="INFO") as logs,
+        ):
+            async with agent:
+                for strategy, same_trace in (
+                    ("w3c_full_otel", True),
+                    ("partial_otel", False),
+                ):
+                    telemetry.span_exporter.clear()
+                    response = await agent.post(
+                        "/agentes/agent-payments-0001/invoke",
+                        headers={
+                            "traceparent": TRACEPARENT,
+                            "X-Otel-Strategy": strategy,
+                        },
+                        json={"prompt": "invoice for jane.doe@example.com"},
+                    )
+                    self.assertEqual(response.status_code, 200, response.text)
+                    result = response.json()
+                    debug = result["telemetry_debug"]
+                    self.assertFalse(debug["correlated"])
+                    for tool in result["tools_executed"]:
+                        self.assertTrue(tool["mcp_fallback"])
+                        self.assertIsNone(tool["mcp_trace_id"])
+                        self.assertIsNone(tool["mcp_span_id"])
+                        self.assertEqual(tool["trace_id"] == TRACE_ID, same_trace)
+                    spans = telemetry.span_exporter.get_finished_spans()
+                    agent_span = next(
+                        span for span in spans if span.name == "agent.invoke"
+                    )
+                    self.assertTrue(agent_span.attributes["mcp.local_fallback"])
+        self.assertEqual(len(captured), 4)
+        self.assertTrue(
+            all(
+                request.headers["authorization"] == "Bearer identity-token"
+                for request in captured
+            )
+        )
+        self.assertTrue(
+            all(request.headers.get("traceparent") for request in captured[:2])
+        )
+        self.assertTrue(
+            all("traceparent" not in request.headers for request in captured[2:])
+        )
+        self.assertEqual(fetch.call_args.args[1], "https://service.run.app")
+        self.assertEqual(len(warnings.output), 4)
+        self.assertNotIn("jane.doe@example.com", "\n".join(logs.output))
+        summary = metrics.summary()
+        for strategy in ("w3c_full_otel", "partial_otel"):
+            pattern = f"hybrid_log_views+{strategy}"
+            self.assertEqual(summary[pattern]["telemetry_loss"]["mcp_access_denied"], 2)
+
+    async def test_benchmark_does_not_count_local_fallback_as_remote_correlation(
+        self,
+    ) -> None:
+        async def reject(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(403, request=request)
+
+        real_client = httpx.AsyncClient
+        agent = real_client(
+            transport=httpx.ASGITransport(app=agent_app), base_url="http://agent"
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_MODE": "remote",
+                    "MCP_SERVER_URL": "http://mcp",
+                    "DATASET_DIR": tmp,
+                },
+            ),
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: (
+                    real_client(**kwargs)
+                    if "transport" in kwargs
+                    else real_client(transport=httpx.MockTransport(reject), **kwargs)
+                ),
+            ),
+            mock.patch("app.mcp_tools.sample_latency", return_value=(1, False)),
+            mock.patch("app.main.random.uniform", return_value=0),
+            self.assertLogs(mcp_tools.logger, level="WARNING"),
+        ):
+            async with agent:
+                response = await agent.post(
+                    "/benchmark/matrix",
+                    json={
+                        "runs": 1,
+                        "requests_per_run": 1,
+                        "concurrency": 1,
+                        "seed": 1,
+                    },
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(response.json()["request_rows"]), 9)
+        self.assertTrue(
+            all(not row["trace_propagated"] for row in response.json()["request_rows"])
+        )
+
+    async def test_missing_adc_then_forbidden_still_falls_back(self) -> None:
+        async def reject(request: httpx.Request) -> httpx.Response:
+            self.assertNotIn("authorization", request.headers)
+            return httpx.Response(403, request=request)
+
+        real_client = httpx.AsyncClient
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch(
+                "google.oauth2.id_token.fetch_id_token",
+                side_effect=DefaultCredentialsError("no ADC"),
+            ),
+            mock.patch(
+                "app.mcp_tools.httpx.AsyncClient",
+                side_effect=lambda **kwargs: real_client(
+                    transport=httpx.MockTransport(reject), **kwargs
+                ),
+            ),
+            self.assertLogs(mcp_tools.logger, level="WARNING") as warnings,
+            self.assertLogs(telemetry.mcp_logger, level="INFO"),
+        ):
+            result, _ = await mcp_tools.RemoteHttpMCPClient(
+                "https://service.run.app"
+            ).run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={},
+            )
+        self.assertTrue(result["mcp_fallback"])
+        self.assertTrue(any("Unable to obtain" in msg for msg in warnings.output))
+        self.assertTrue(any("HTTP 403" in msg for msg in warnings.output))
