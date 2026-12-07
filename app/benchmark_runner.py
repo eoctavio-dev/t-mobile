@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from app import agents as agent_registry
-from app import strategies, telemetry
+from app import auth_context, strategies, telemetry
 from app.agents import AGENTS
 from app.dataset_exporter import SCALING_COLUMNS, export_datasets, write_scaling
 from app.synthetic_generator import SyntheticPrompt, SyntheticPromptFactory
@@ -125,8 +125,9 @@ async def _send(
         "X-Otel-Strategy": otel_name,
         "traceparent": f"00-{incoming}-{secrets.token_hex(8)}-01",
     }
-    if forwarded_token:
-        headers["X-MCP-Auth-Token"] = forwarded_token
+    token = forwarded_token or auth_context.get_forwarded_auth_token()
+    if token:
+        headers["X-MCP-Auth-Token"] = token
     async with gate:
         loop = asyncio.get_running_loop()
         started = loop.time()

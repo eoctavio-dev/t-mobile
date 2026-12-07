@@ -274,7 +274,9 @@ intencionalmente. Para HTTPS, la prioridad de autenticación es:
 `X-MCP-Auth-Token` (token directo o `Bearer`), `Authorization: Bearer` de la
 petición entrante, `MCP_AUTH_TOKEN` y, finalmente, un ID token obtenido con
 audiencia `MCP_SERVER_URL`. Los benchmarks también reenvían el token a sus
-invocaciones internas. Si no se puede obtener un token se registra un warning.
+invocaciones internas mediante contexto asíncrono aislado por petición; la
+cabecera explícita se vuelve a establecer al cruzar el límite ASGI interno.
+Si no se puede obtener un token se registra un warning.
 Las credenciales solo se envían a destinos HTTPS: configura `MCP_SERVER_URL`
 únicamente con un servidor de confianza, o desactiva el reenvío con
 `MCP_FORWARD_AUTH=false`.
@@ -327,6 +329,37 @@ curl -sS "${MCP_URL}/mcp/rpc" \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+Para verificar la matriz en Cloud Run, configura `AGENT_URL` con la URL del
+servicio agente y obtén `AGENT_TOKEN` y `MCP_TOKEN` con audiencias aceptadas
+por el agente y MCP respectivamente. Las identidades correspondientes deben
+tener permiso de invocación; no publiques los tokens ni los guardes en archivos.
+Con `jq` instalado:
+
+```bash
+curl -fsS "${AGENT_URL}/agentes/agent-payments-0001/invoke" \
+  -H "Authorization: Bearer ${AGENT_TOKEN}" \
+  -H "X-MCP-Auth-Token: ${MCP_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' \
+  -H 'X-Otel-Strategy: w3c_full_otel' -d '{"prompt":"invoice"}' |
+  jq -e '.telemetry_debug.agent_trace_id as $t |
+    .telemetry_debug.correlated == true and
+    all(.tools_executed[]; .mcp_fallback == false and .mcp_trace_id == $t)'
+
+curl -fsS "${AGENT_URL}/benchmark/matrix" \
+  -H "Authorization: Bearer ${AGENT_TOKEN}" \
+  -H "X-MCP-Auth-Token: ${MCP_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"runs":1,"requests_per_run":3,"concurrency":3}' |
+  jq '.summary_rows[] | select(.combination_id == "hybrid_log_views+w3c_full_otel") |
+    {success_rate_pct, e2e_correlation_pct}'
+```
+
+En condiciones sin errores, la combinación W3C y logs estructurados debe
+mostrar correlación E2E del 100 %. Un 403 y el fallback indican que aún falta
+autorización o que el token no tiene la audiencia correcta; el reenvío no
+elimina esas restricciones del sandbox.
 
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 
