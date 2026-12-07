@@ -149,7 +149,7 @@ async def _send(
         "latency_ms": round(latency_ms, 2),
         "mcp_had_spike": any(t["had_spike"] for t in tools),
         "trace_propagated": bool(tools)
-        and all(t["trace_id"] == incoming for t in tools),
+        and all(t["trace_id"] == incoming and not t["mcp_fallback"] for t in tools),
         "structured_log_intact": bool(debug.get("structured_log")),
         "pii_leaked": False,  # se audita contra los logs capturados
     }

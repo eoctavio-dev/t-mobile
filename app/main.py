@@ -208,6 +208,13 @@ async def _execute(
                 logging_strategy=combo.logging.name,
                 otel_strategy=otel.name,
             )
+            if result.get("mcp_fallback"):
+                agent_span.set_attribute("mcp.local_fallback", True)
+                metrics.record_loss(
+                    team_id=profile.team_id,
+                    arch_pattern=combo.label,
+                    reason="mcp_access_denied",
+                )
             tools_executed.append(ToolResult(**result))
             trace_id = str(result["trace_id"])
             span_id = str(result["span_id"])
@@ -229,7 +236,9 @@ async def _execute(
             span_id=span_id,
             incoming_traceparent=traceparent,
             incoming_trace_id=incoming_trace_id,
-            correlated=incoming_trace_id is not None and incoming_trace_id == trace_id,
+            correlated=incoming_trace_id is not None
+            and incoming_trace_id == trace_id
+            and not any(tool.mcp_fallback for tool in tools_executed),
             structured_log=isinstance(log_payload, dict)
             and dlp.TRACE_FIELD in log_payload
             and dlp.SPAN_FIELD in log_payload,

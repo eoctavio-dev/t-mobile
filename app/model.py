@@ -25,6 +25,7 @@ class ToolResult(BaseModel):
     span_id: str
     mcp_trace_id: str | None = None
     mcp_span_id: str | None = None
+    mcp_fallback: bool = False
 
 
 class TelemetryDebug(BaseModel):
