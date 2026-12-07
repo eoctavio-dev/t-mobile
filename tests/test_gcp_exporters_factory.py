@@ -73,6 +73,7 @@ class SettingsTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(settings.telemetry_backend(), "memory")
             self.assertTrue(settings.enable_cloud_trace())
+            self.assertFalse(settings.enable_cloud_monitoring())
             self.assertEqual(settings.otel_service_name(), "agent-observability-lab")
             self.assertEqual(settings.gcp_project_id(), "lab")
         env = {"TELEMETRY_BACKEND": " GCP ", "GCP_PROJECT_ID": "p1"}
@@ -86,6 +87,13 @@ class SettingsTests(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "ENABLE_CLOUD_TRACE"),
         ):
             settings.enable_cloud_trace()
+
+    def test_invalid_cloud_monitoring_flag_fails_explicitly(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"ENABLE_CLOUD_MONITORING": "maybe"}),
+            self.assertRaisesRegex(ValueError, "ENABLE_CLOUD_MONITORING"),
+        ):
+            settings.enable_cloud_monitoring()
 
 
 class TracerFactoryTests(unittest.TestCase):
@@ -158,9 +166,15 @@ class MeterFactoryTests(unittest.TestCase):
     def test_gcp_backend_adds_periodic_cloud_monitoring_reader(self) -> None:
         FakeMonitoringExporter.instances.clear()
         reader = metrics.InMemoryMetricReader()
-        with mock.patch(
-            "opentelemetry.exporter.cloud_monitoring.CloudMonitoringMetricsExporter",
-            FakeMonitoringExporter,
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"ENABLE_CLOUD_MONITORING": "true", "ENABLE_CLOUD_TRACE": "false"},
+            ),
+            mock.patch(
+                "opentelemetry.exporter.cloud_monitoring.CloudMonitoringMetricsExporter",
+                FakeMonitoringExporter,
+            ),
         ):
             provider = metrics.build_meter_provider("gcp", "my-proj", reader)
         self.addCleanup(provider.shutdown)
@@ -176,6 +190,7 @@ class MeterFactoryTests(unittest.TestCase):
     def test_gcp_without_credentials_falls_back_to_memory(self) -> None:
         reader = metrics.InMemoryMetricReader()
         with (
+            mock.patch.dict(os.environ, {"ENABLE_CLOUD_MONITORING": "true"}),
             mock.patch(
                 "opentelemetry.exporter.cloud_monitoring."
                 "CloudMonitoringMetricsExporter",
@@ -185,6 +200,23 @@ class MeterFactoryTests(unittest.TestCase):
         ):
             provider = metrics.build_meter_provider("gcp", "p", reader)
         self.assertEqual(readers_of(provider), [reader])
+
+    def test_gcp_monitoring_disabled_by_default_and_explicitly(self) -> None:
+        for value in (None, "false"):
+            with (
+                self.subTest(value=value),
+                mock.patch.dict(os.environ, {}, clear=True),
+                mock.patch(
+                    "opentelemetry.exporter.cloud_monitoring.CloudMonitoringMetricsExporter"
+                ) as exporter,
+            ):
+                if value is not None:
+                    os.environ["ENABLE_CLOUD_MONITORING"] = value
+                reader = metrics.InMemoryMetricReader()
+                provider = metrics.build_meter_provider("gcp", "p", reader)
+                self.addCleanup(provider.shutdown)
+                self.assertEqual(readers_of(provider), [reader])
+                exporter.assert_not_called()
 
 
 class CloudLoggingFormatTests(unittest.IsolatedAsyncioTestCase):

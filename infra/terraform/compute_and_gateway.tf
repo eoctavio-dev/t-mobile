@@ -76,6 +76,13 @@ resource "google_cloud_run_v2_service" "agent" {
         container_port = 8080
       }
 
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "1Gi"
+        }
+      }
+
       liveness_probe {
         http_get {
           path = "/health"
@@ -96,6 +103,10 @@ resource "google_cloud_run_v2_service" "agent" {
       }
       env {
         name  = "ENABLE_CLOUD_TRACE"
+        value = "false"
+      }
+      env {
+        name  = "ENABLE_CLOUD_MONITORING"
         value = "false"
       }
       env {
@@ -159,6 +170,10 @@ resource "google_cloud_run_v2_service" "agent" {
       }
       env {
         name  = "ENABLE_CLOUD_TRACE"
+        value = "false"
+      }
+      env {
+        name  = "ENABLE_CLOUD_MONITORING"
         value = "false"
       }
       env {
