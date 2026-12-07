@@ -218,17 +218,22 @@ Variables de entorno (se leen al iniciar):
 | `GCP_PROJECT_ID`    | `lab`                    | Proyecto usado en `projects/<id>/traces/<trace_id>` y en los exporters. |
 | `OTEL_SERVICE_NAME` | `agent-observability-lab`| `service.name` de los recursos OTel.                            |
 | `ENABLE_CLOUD_TRACE` | `true`                  | `false` desactiva la exportación de Cloud Trace y conserva spans en memoria. |
+| `ENABLE_CLOUD_MONITORING` | `false`           | `true` activa el exportador periódico de métricas de Cloud Monitoring para el backend `gcp`. |
 | `DATASET_DIR`       | `/tmp/datasets`          | Directorio de salida para los archivos de benchmark. |
 
 Con `memory` (CI, `make verify`, benchmarks) todo corre offline. Con `gcp` se usa
-`CloudTraceSpanExporter` (batch) con `GoogleCloudResourceDetector` y
-`CloudMonitoringMetricsExporter` (lector periódico); `/metrics/summary` sigue
-alimentándose de un lector en memoria. Si no hay credenciales ADC, se registra un
+`CloudTraceSpanExporter` (batch) con `GoogleCloudResourceDetector`, salvo que se
+desactive. El `CloudMonitoringMetricsExporter` periódico solo se activa con
+`ENABLE_CLOUD_MONITORING=true`, independientemente de Cloud Trace;
+`/metrics/summary` siempre se alimenta de un lector en memoria. Si falla la
+inicialización de un exportador, se registra un
 warning y se vuelve al backend en memoria (`app/telemetry.py`, `app/metrics.py`).
 En el sandbox sin permiso `cloudtrace.traces.patch`, configura
 `ENABLE_CLOUD_TRACE=false` en el entorno de Cloud Run y reinicia la revisión:
-las trazas no se enviarán a Cloud Trace. Esto no desactiva el exportador de
-Cloud Monitoring ni concede permisos IAM.
+las trazas no se enviarán a Cloud Trace. Terraform también configura
+`ENABLE_CLOUD_MONITORING=false` en ambos contenedores para evitar exportaciones
+gRPC rechazadas por IAM; los paneles usan métricas basadas en logs. Habilitar
+el exportador directo requiere permisos y no concede IAM automáticamente.
 
 Los logs salen por **stdout**, una línea JSON por evento (`app/logging_gcp.py`):
 
@@ -324,7 +329,8 @@ evita reenviar la credencial entrante al sidecar HTTP; tampoco debe configurarse
 Ambos contenedores usan `ENABLE_CLOUD_TRACE=false`: las trazas se propagan y
 los logs incluyen sus identificadores, pero los spans no se exportan a Cloud
 Trace. El backend actual los conserva en memoria, por lo que procesos de larga
-duración o benchmarks grandes pueden aumentar el consumo de memoria.
+duración o benchmarks grandes pueden aumentar el consumo de memoria. El agente
+tiene 1 GiB de memoria y 1 CPU; esto no garantiza ausencia de OOM.
 
 Se mantiene el servicio independiente `mock-mcp-server` para pruebas aisladas;
 no participa en el camino del sidecar. Su exportación de Cloud Trace se puede
@@ -426,6 +432,9 @@ El argumento opcional `--token` existe para automatización, pero puede quedar
 visible en la lista de procesos; evita usarlo en máquinas compartidas.
 `probe-governance` genera tráfico para payments y cyber y espera brevemente la
 ingestión; falla si no hay entradas, están truncadas o los equipos no coinciden.
+Los probes reintentan respuestas HTTP 502, 503 y 504 hasta tres intentos,
+esperando 2 y 4 segundos; un error final incluye URL y cuerpo. Los POST pueden
+ejecutarse más de una vez si el servidor procesa una solicitud antes del error.
 `probe-chain` ejecuta los cinco probes en secuencia y guarda un snapshot sin
 credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
 es escribible, copia el snapshot allí. `probe-compare` lee el directorio

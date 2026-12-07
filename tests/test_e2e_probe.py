@@ -3,7 +3,8 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+import urllib.error
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -11,6 +12,50 @@ from scripts import e2e_probe
 
 
 class ProbeTests(unittest.TestCase):
+    def test_transient_http_error_retries_then_succeeds(self) -> None:
+        error = urllib.error.HTTPError(
+            "http://localhost/health", 503, "unavailable", {}, io.BytesIO(b"cold")
+        )
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                side_effect=[error, io.BytesIO(b'{"ok": true}')],
+            ) as urlopen,
+            mock.patch("scripts.e2e_probe.time.sleep") as sleep,
+            redirect_stderr(io.StringIO()) as output,
+        ):
+            self.assertEqual(
+                e2e_probe._request("http://localhost", "", "/health"), {"ok": True}
+            )
+        self.assertEqual(urlopen.call_count, 2)
+        sleep.assert_called_once_with(2)
+        self.assertIn(
+            "Retrying http://localhost/health after HTTP 503", output.getvalue()
+        )
+
+    def test_http_errors_show_url_and_body_and_retry_only_transient(self) -> None:
+        for code, count, delays in ((503, 3, [2, 4]), (403, 1, [])):
+            errors = [
+                urllib.error.HTTPError(
+                    "http://localhost/test", code, "error", {}, io.BytesIO(b"detail")
+                )
+                for _ in range(count)
+            ]
+            with (
+                self.subTest(code=code),
+                mock.patch("urllib.request.urlopen", side_effect=errors) as urlopen,
+                mock.patch("scripts.e2e_probe.time.sleep") as sleep,
+                redirect_stderr(io.StringIO()),
+                self.assertRaisesRegex(
+                    ValueError, f"http://localhost/test: HTTP {code}: detail"
+                ),
+            ):
+                e2e_probe._request("http://localhost", "", "/test")
+            self.assertEqual(urlopen.call_count, count)
+            self.assertEqual(
+                sleep.call_args_list, [mock.call(delay) for delay in delays]
+            )
+
     def response(self, request: object, timeout: int) -> io.BytesIO:
         path = request.full_url
         if "/agentes/" in path:

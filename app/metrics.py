@@ -36,11 +36,11 @@ def build_meter_provider(
     """Factory del backend de métricas.
 
     El lector en memoria siempre está presente (alimenta /metrics/summary); con
-    `gcp` se añade además un exportador periódico a Cloud Monitoring.
+    `gcp` y ENABLE_CLOUD_MONITORING=true se añade el exportador periódico.
     """
     resource = Resource.create({"service.name": SERVICE_NAME})
     readers: list = [memory_reader]
-    if backend == "gcp":
+    if backend == "gcp" and settings.enable_cloud_monitoring():
         try:
             from opentelemetry.exporter.cloud_monitoring import (
                 CloudMonitoringMetricsExporter,

@@ -17,6 +17,13 @@ def enable_cloud_trace() -> bool:
     return value == "true"
 
 
+def enable_cloud_monitoring() -> bool:
+    value = os.getenv("ENABLE_CLOUD_MONITORING", "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("ENABLE_CLOUD_MONITORING must be true or false")
+    return value == "true"
+
+
 def mcp_forward_auth() -> bool:
     value = os.getenv("MCP_FORWARD_AUTH", "true").strip().lower()
     if value not in {"true", "false"}:

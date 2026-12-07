@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
@@ -79,8 +80,25 @@ def _request(
         data = json.dumps(payload).encode()
         request_headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url + path, data=data, headers=request_headers)
-    with urllib.request.urlopen(request, timeout=300) as response:
-        result = json.load(response)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                result = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            with error:
+                if error.code not in {502, 503, 504} or attempt == 2:
+                    body = error.read().decode("utf-8", errors="replace")
+                    raise ValueError(
+                        f"{request.full_url}: HTTP {error.code}: {body}"
+                    ) from error
+                delay = 2**attempt * 2
+                print(
+                    f"Retrying {request.full_url} after HTTP {error.code} "
+                    f"in {delay}s (attempt {attempt + 2}/3)",
+                    file=sys.stderr,
+                )
+            time.sleep(delay)
     if not isinstance(result, dict):
         raise TypeError("Expected a JSON object")
     return result
