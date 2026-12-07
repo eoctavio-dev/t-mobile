@@ -2,12 +2,14 @@
 
 import asyncio
 import logging
-import secrets
+import os
 from pathlib import Path
 from typing import Annotated
 
 import httpx
 from fastapi import FastAPI
+from opentelemetry.context import Context
+from opentelemetry.propagate import inject
 from pydantic import BaseModel, Field
 
 from app import agents as agent_registry
@@ -119,28 +121,32 @@ async def _send(
     forwarded_token: str | None = None,
 ) -> dict[str, object]:
     logging_name, otel_name = combo_id.split("+")
-    incoming = secrets.token_hex(16)
     headers = {
         "X-Logging-Strategy": logging_name,
         "X-Otel-Strategy": otel_name,
-        "traceparent": f"00-{incoming}-{secrets.token_hex(8)}-01",
     }
     token = forwarded_token or auth_context.get_forwarded_auth_token()
     if token:
         headers["X-MCP-Auth-Token"] = token
     async with gate:
-        loop = asyncio.get_running_loop()
-        started = loop.time()
-        response = await client.post(
-            f"/agentes/{agent_id}/invoke",
-            json={"prompt": sample.prompt},
-            headers=headers,
-        )
-        latency_ms = (loop.time() - started) * 1000
+        with telemetry.tracer.start_as_current_span(
+            "benchmark.request", context=Context()
+        ) as span:
+            incoming = format(span.get_span_context().trace_id, "032x")
+            inject(headers)
+            loop = asyncio.get_running_loop()
+            started = loop.time()
+            response = await client.post(
+                f"/agentes/{agent_id}/invoke",
+                json={"prompt": sample.prompt},
+                headers=headers,
+            )
+            latency_ms = (loop.time() - started) * 1000
 
     body = response.json() if response.status_code == 200 else {}
     tools = body.get("tools_executed", [])
     debug = body.get("telemetry_debug") or {}
+    remote = os.getenv("MCP_MODE", "local").strip().lower() == "remote"
     return {
         "run_id": run_id,
         "combination_id": combo_id,
@@ -153,7 +159,14 @@ async def _send(
         "latency_ms": round(latency_ms, 2),
         "mcp_had_spike": any(t["had_spike"] for t in tools),
         "trace_propagated": bool(tools)
-        and all(t["trace_id"] == incoming and not t["mcp_fallback"] for t in tools),
+        and debug.get("incoming_trace_id") == incoming
+        and debug.get("agent_trace_id") == incoming
+        and all(
+            t["trace_id"] == incoming
+            and not t["mcp_fallback"]
+            and (not remote or t["mcp_trace_id"] == incoming)
+            for t in tools
+        ),
         "structured_log_intact": bool(debug.get("structured_log")),
         "pii_leaked": False,  # se audita contra los logs capturados
     }
