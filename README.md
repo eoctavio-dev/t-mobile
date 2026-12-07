@@ -266,20 +266,26 @@ implementación completa del protocolo MCP (no incluye inicialización ni SSE).
 | `MCP_MODE` | `local` | `local` ejecuta herramientas en proceso; `remote` usa HTTP. |
 | `MCP_SERVER_URL` | sin default | URL base del servidor cuando `MCP_MODE=remote`. |
 | `MCP_AUTH_TOKEN` | sin default | Token bearer opcional para el servidor MCP; requiere HTTPS. |
+| `MCP_FORWARD_AUTH` | `true` | Reenvía al MCP el token de la petición entrante; `false` lo desactiva. |
 
 Con `remote`, el agente propaga `traceparent` y `tracestate` solo con
 `w3c_full_otel`. `partial_otel` y `broken_otel` rompen el contexto hacia MCP
-intencionalmente. Para URLs HTTPS, si no hay `MCP_AUTH_TOKEN`, el
-cliente intenta obtener un ID token de la cuenta de ejecución con audiencia
-`MCP_SERVER_URL`; si no puede obtenerlo registra un warning y una respuesta HTTP
-403 ejecuta la herramienta localmente, registrando un warning. En HTTP local no
-se envían tokens. Los demás errores HTTP y de conexión se propagan.
+intencionalmente. Para HTTPS, la prioridad de autenticación es:
+`X-MCP-Auth-Token` (token directo o `Bearer`), `Authorization: Bearer` de la
+petición entrante, `MCP_AUTH_TOKEN` y, finalmente, un ID token obtenido con
+audiencia `MCP_SERVER_URL`. Los benchmarks también reenvían el token a sus
+invocaciones internas. Si no se puede obtener un token se registra un warning.
+Las credenciales solo se envían a destinos HTTPS: configura `MCP_SERVER_URL`
+únicamente con un servidor de confianza, o desactiva el reenvío con
+`MCP_FORWARD_AUTH=false`.
 
 El fallback conserva los spans, logs sanitizados y métricas locales, pero no
-representa un salto remoto real: la herramienta incluye `mcp_fallback: true`,
-la correlación E2E es `false` y la métrica `mcp_access_denied` registra el
+representa un salto remoto real: la herramienta incluye `mcp_fallback: true`
+y `mcp_fallback_reason: "remote_http_403"`,
+`telemetry_debug` también indica el motivo, la correlación E2E es `false` y la métrica `mcp_access_denied` registra el
 rechazo. Se necesita `roles/run.invoker` para que la invocación realmente
 alcance el servidor MCP; el fallback no cambia los permisos IAM.
+Los demás errores HTTP y de conexión se propagan.
 
 Prueba offline entre aplicaciones ASGI: `make smoke-remote-mcp`. Para probar
 dos procesos HTTP locales, ejecuta `make run-mcp` en una terminal y, en otra:
@@ -307,6 +313,11 @@ La cuenta de ejecución del agente necesita permiso de invocar el servicio MCP,
 y quien pruebe directamente cada servicio también necesita autorización. Un
 token por sí solo **no concede** esos permisos: deben existir previamente o ser
 concedidos por un administrador fuera de este Terraform, sin llaves estáticas.
+Además, el ID token debe tener como audiencia la URL del servicio MCP o una
+audiencia personalizada aceptada por este. Un token para el agente no es
+necesariamente válido para MCP; usa `X-MCP-Auth-Token` para enviar un token
+distinto con audiencia MCP. Consulta la [documentación de autenticación de
+Cloud Run](https://cloud.google.com/run/docs/authenticating/service-to-service).
 Por ejemplo, con autorización ya concedida:
 
 ```bash

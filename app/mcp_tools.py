@@ -2,7 +2,9 @@ import asyncio
 import logging
 import os
 import random
+import re
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -10,10 +12,36 @@ import httpx
 from google.auth.exceptions import GoogleAuthError
 from opentelemetry.propagate import extract
 
-from app import dlp, metrics, telemetry
+from app import dlp, metrics, settings, telemetry
 from app.model import AgentProfile, ToolResult
 
 logger = logging.getLogger("agent-observability-lab.mcp-client")
+TOKEN_PATTERN = re.compile(r"[A-Za-z0-9._~+/-]+=*", re.ASCII)
+
+
+class InvalidMCPAuthToken(ValueError):
+    pass
+
+
+def forwarded_token(headers: Mapping[str, str]) -> str | None:
+    if not settings.mcp_forward_auth():
+        return None
+    normalized = {key.lower(): value for key, value in headers.items()}
+    if "x-mcp-auth-token" in normalized:
+        value = normalized["x-mcp-auth-token"].strip()
+        if value.lower().startswith("bearer "):
+            value = value[7:].strip()
+    else:
+        parts = normalized.get("authorization", "").split(None, 1)
+        if not parts or parts[0].lower() != "bearer":
+            return None
+        if len(parts) != 2:
+            raise InvalidMCPAuthToken("Invalid MCP bearer token")
+        value = parts[1].strip()
+    if not TOKEN_PATTERN.fullmatch(value):
+        raise InvalidMCPAuthToken("Invalid MCP bearer token")
+    return value
+
 
 TOOL_CATALOG: dict[str, dict[str, object]] = {
     "network_diagnostics": {"hops": 7, "packet_loss_pct": 0.4, "verdict": "degraded"},
@@ -165,11 +193,12 @@ class RemoteHttpMCPClient:
         self.server_url = server_url.rstrip("/")
         self.parsed = parsed
 
-    async def _auth_token(self) -> str | None:
-        token = os.getenv("MCP_AUTH_TOKEN")
+    async def _auth_token(self, forwarded: str | None = None) -> str | None:
+        token = forwarded if settings.mcp_forward_auth() and forwarded else None
+        token = token or os.getenv("MCP_AUTH_TOKEN")
         if token:
             if self.parsed.scheme != "https":
-                raise ValueError("MCP_AUTH_TOKEN requires an HTTPS MCP_SERVER_URL")
+                raise ValueError("MCP bearer tokens require an HTTPS MCP_SERVER_URL")
             return token
         if self.parsed.scheme != "https":
             return None
@@ -197,8 +226,13 @@ class RemoteHttpMCPClient:
         logging_strategy: str | None = None,
         otel_strategy: str | None = None,
     ) -> tuple[dict[str, object], dict[str, object]]:
-        outbound_headers = dict(headers)
-        token = await self._auth_token()
+        forwarded = forwarded_token(headers)
+        outbound_headers = {
+            key: value
+            for key, value in headers.items()
+            if key.lower() not in {"authorization", "x-mcp-auth-token"}
+        }
+        token = await self._auth_token(forwarded)
         if token:
             outbound_headers["Authorization"] = f"Bearer {token}"
         request_id = uuid.uuid4().hex
@@ -247,6 +281,7 @@ class RemoteHttpMCPClient:
                 otel_strategy=otel_strategy,
             )
             result["mcp_fallback"] = True
+            result["mcp_fallback_reason"] = "remote_http_403"
             return result, record
         if not isinstance(body, dict) or body.get("jsonrpc") != "2.0":
             raise ValueError("Invalid MCP JSON-RPC response")

@@ -116,6 +116,7 @@ async def _send(
     agent_id: str,
     run_id: int,
     combo_id: str,
+    forwarded_token: str | None = None,
 ) -> dict[str, object]:
     logging_name, otel_name = combo_id.split("+")
     incoming = secrets.token_hex(16)
@@ -124,6 +125,8 @@ async def _send(
         "X-Otel-Strategy": otel_name,
         "traceparent": f"00-{incoming}-{secrets.token_hex(8)}-01",
     }
+    if forwarded_token:
+        headers["X-MCP-Auth-Token"] = forwarded_token
     async with gate:
         loop = asyncio.get_running_loop()
         started = loop.time()
@@ -181,13 +184,14 @@ async def _run_combo(
     agents: list[str],
     run_id: int,
     concurrency: int,
+    forwarded_token: str | None = None,
 ) -> list[dict[str, object]]:
     strategies.LOGGING_STRATEGIES[combo_id.split("+")[0]].reset()
     capture.lines.clear()
     gate = asyncio.Semaphore(concurrency)
     rows = await asyncio.gather(
         *(
-            _send(client, gate, s, a, run_id, combo_id)
+            _send(client, gate, s, a, run_id, combo_id, forwarded_token)
             for s, a in zip(samples, agents, strict=True)
         )
     )
@@ -211,7 +215,11 @@ class _QuietLogs:
 
 
 async def run_matrix(
-    app: FastAPI, config: MatrixConfig, output_dir: Path | None = None
+    app: FastAPI,
+    config: MatrixConfig,
+    output_dir: Path | None = None,
+    *,
+    forwarded_token: str | None = None,
 ) -> dict[str, object]:
     request_rows: list[dict[str, object]] = []
     summary_rows: list[dict[str, object]] = []
@@ -234,6 +242,7 @@ async def run_matrix(
                         agents,
                         run_id,
                         config.concurrency,
+                        forwarded_token,
                     )
                     request_rows.extend(rows)
                     logging_name, otel_name = combo_id.split("+")
@@ -261,7 +270,11 @@ async def run_matrix(
 
 
 async def run_scaling(
-    app: FastAPI, config: ScalingConfig, output_dir: Path | None = None
+    app: FastAPI,
+    config: ScalingConfig,
+    output_dir: Path | None = None,
+    *,
+    forwarded_token: str | None = None,
 ) -> dict[str, object]:
     """Barrido agentes x concurrencia por combinación, con cuotas simuladas."""
     rows_out: list[dict[str, object]] = []
@@ -292,6 +305,7 @@ async def run_scaling(
                                 agents,
                                 1,
                                 concurrency,
+                                forwarded_token,
                             )
                             request_rows.extend(
                                 {
