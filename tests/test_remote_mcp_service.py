@@ -741,6 +741,18 @@ class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(all(auth == expected for auth, _ in self.requests))
                     rows = response.json()["request_rows"]
                     self.assertTrue(any(row["trace_propagated"] for row in rows))
+                    summaries = response.json()["summary_rows"]
+                    for strategy, expected_pct in (
+                        ("w3c_full_otel", 100.0),
+                        ("partial_otel", 0.0),
+                        ("broken_otel", 0.0),
+                    ):
+                        summary = next(
+                            row
+                            for row in summaries
+                            if row["combination_id"] == f"hybrid_log_views+{strategy}"
+                        )
+                        self.assertEqual(summary["e2e_correlation_pct"], expected_pct)
                     self.assertNotIn("matrix.token", response.text)
                     self.assertNotIn("scaling.token", response.text)
                     self.assertTrue(

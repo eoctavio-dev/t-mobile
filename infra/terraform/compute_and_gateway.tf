@@ -68,15 +68,25 @@ resource "google_cloud_run_v2_service" "agent" {
     }
 
     containers {
-      image = local.image
+      name       = "agent"
+      image      = local.image
+      depends_on = ["mcp-sidecar"]
 
       ports {
         container_port = 8080
       }
 
       env {
+        name  = "APP_MODULE"
+        value = "app.main:app"
+      }
+      env {
         name  = "TELEMETRY_BACKEND"
         value = "gcp"
+      }
+      env {
+        name  = "ENABLE_CLOUD_TRACE"
+        value = "false"
       }
       env {
         name  = "GCP_PROJECT_ID"
@@ -96,7 +106,48 @@ resource "google_cloud_run_v2_service" "agent" {
       }
       env {
         name  = "MCP_SERVER_URL"
-        value = google_cloud_run_v2_service.mcp_server.uri
+        value = "http://127.0.0.1:8081"
+      }
+      env {
+        name  = "MCP_FORWARD_AUTH"
+        value = "false"
+      }
+    }
+
+    containers {
+      name  = "mcp-sidecar"
+      image = local.image
+
+      startup_probe {
+        http_get {
+          path = "/health"
+          port = 8081
+        }
+      }
+
+      env {
+        name  = "APP_MODULE"
+        value = "mcp_server.main:app"
+      }
+      env {
+        name  = "PORT"
+        value = "8081"
+      }
+      env {
+        name  = "TELEMETRY_BACKEND"
+        value = "gcp"
+      }
+      env {
+        name  = "ENABLE_CLOUD_TRACE"
+        value = "false"
+      }
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "OTEL_SERVICE_NAME"
+        value = "mock-mcp-server"
       }
     }
   }

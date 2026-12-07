@@ -173,7 +173,10 @@ instancia de Cloud Run. La respuesta incluye `request_rows`, `summary_rows`,
 `ranking` (menor `pii_leak_pct`, mayor éxito, mayor
 correlación, menor P95/P99) y `recommended_combination`. Los percentiles se
 calculan sobre peticiones exitosas; `e2e_correlation_pct` cuenta como no
-correlacionadas las rechazadas.
+correlacionadas las rechazadas. Cada petición crea un span padre W3C propio;
+en modo remoto se comprueba que los identificadores entrante, del agente y del
+servidor MCP coincidan, y que no haya fallback. La métrica también exige logs
+estructurados: por eso `centralized_sinks` puede dar 0 % incluso con W3C.
 
 ### Escalado, cuotas y saltos (v0.06.01)
 
@@ -293,7 +296,7 @@ Prueba offline entre aplicaciones ASGI: `make smoke-remote-mcp`. Para probar
 dos procesos HTTP locales, ejecuta `make run-mcp` en una terminal y, en otra:
 
 ```bash
-MCP_MODE=remote MCP_SERVER_URL=http://127.0.0.1:8081 make run
+MCP_MODE=remote MCP_SERVER_URL=http://127.0.0.1:8081 MCP_FORWARD_AUTH=false make run
 ```
 
 En una tercera terminal:
@@ -308,18 +311,25 @@ curl -sS http://127.0.0.1:8080/agentes/agent-payments-0001/invoke \
 `telemetry_debug.agent_trace_id` debe coincidir con `mcp_trace_id` de cada
 herramienta; los `mcp_span_id` son distintos de `agent_span_id`.
 
-En Cloud Run, Terraform configura el agente en modo remoto y despliega
-`mock-mcp-server` usando la misma imagen. `mcp_enable_cloud_trace` es `false`
-por defecto y puede habilitarse mediante `TF_VAR_mcp_enable_cloud_trace=true`.
-La cuenta de ejecución del agente necesita permiso de invocar el servicio MCP,
-y quien pruebe directamente cada servicio también necesita autorización. Un
-token por sí solo **no concede** esos permisos: deben existir previamente o ser
-concedidos por un administrador fuera de este Terraform, sin llaves estáticas.
-Además, el ID token debe tener como audiencia la URL del servicio MCP o una
-audiencia personalizada aceptada por este. Un token para el agente no es
-necesariamente válido para MCP; usa `X-MCP-Auth-Token` para enviar un token
-distinto con audiencia MCP. Consulta la [documentación de autenticación de
-Cloud Run](https://cloud.google.com/run/docs/authenticating/service-to-service).
+### Sidecar en Cloud Run
+
+Terraform ejecuta `agent` y `mcp-sidecar` en la misma instancia de
+`agent-observability-service`. El sidecar escucha en `127.0.0.1:8081`; el
+agente espera a que pase su probe `/health` antes de iniciar. El tráfico entre
+contenedores no pasa por el proxy IAM de Cloud Run ni requiere `setIamPolicy`.
+La entrada al servicio agente sigue protegida por IAM. `MCP_FORWARD_AUTH=false`
+evita reenviar la credencial entrante al sidecar HTTP; tampoco debe configurarse
+`MCP_AUTH_TOKEN` para esa URL, pues los tokens requieren HTTPS.
+
+Ambos contenedores usan `ENABLE_CLOUD_TRACE=false`: las trazas se propagan y
+los logs incluyen sus identificadores, pero los spans no se exportan a Cloud
+Trace. El backend actual los conserva en memoria, por lo que procesos de larga
+duración o benchmarks grandes pueden aumentar el consumo de memoria.
+
+Se mantiene el servicio independiente `mock-mcp-server` para pruebas aisladas;
+no participa en el camino del sidecar. Su exportación de Cloud Trace se puede
+habilitar con `TF_VAR_mcp_enable_cloud_trace=true`. Acceder directamente al
+servicio independiente requiere permisos IAM y un token con audiencia válida.
 Por ejemplo, con autorización ya concedida:
 
 ```bash
@@ -331,15 +341,12 @@ curl -sS "${MCP_URL}/mcp/rpc" \
 ```
 
 Para verificar la matriz en Cloud Run, configura `AGENT_URL` con la URL del
-servicio agente y obtén `AGENT_TOKEN` y `MCP_TOKEN` con audiencias aceptadas
-por el agente y MCP respectivamente. Las identidades correspondientes deben
-tener permiso de invocación; no publiques los tokens ni los guardes en archivos.
-Con `jq` instalado:
+servicio agente y obtén `AGENT_TOKEN` con audiencia aceptada y permiso para
+invocarlo. No publiques el token ni lo guardes en archivos. Con `jq` instalado:
 
 ```bash
 curl -fsS "${AGENT_URL}/agentes/agent-payments-0001/invoke" \
   -H "Authorization: Bearer ${AGENT_TOKEN}" \
-  -H "X-MCP-Auth-Token: ${MCP_TOKEN}" \
   -H 'Content-Type: application/json' \
   -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' \
   -H 'X-Otel-Strategy: w3c_full_otel' -d '{"prompt":"invoice"}' |
@@ -349,17 +356,17 @@ curl -fsS "${AGENT_URL}/agentes/agent-payments-0001/invoke" \
 
 curl -fsS "${AGENT_URL}/benchmark/matrix" \
   -H "Authorization: Bearer ${AGENT_TOKEN}" \
-  -H "X-MCP-Auth-Token: ${MCP_TOKEN}" \
   -H 'Content-Type: application/json' \
   -d '{"runs":1,"requests_per_run":3,"concurrency":3}' |
   jq '.summary_rows[] | select(.combination_id == "hybrid_log_views+w3c_full_otel") |
     {success_rate_pct, e2e_correlation_pct}'
 ```
 
-En condiciones sin errores, la combinación W3C y logs estructurados debe
-mostrar correlación E2E del 100 %. Un 403 y el fallback indican que aún falta
-autorización o que el token no tiene la audiencia correcta; el reenvío no
-elimina esas restricciones del sandbox.
+En condiciones sin errores ni saturación, `hybrid_log_views+w3c_full_otel`
+debe mostrar correlación E2E del 100 %; `partial_otel` y `broken_otel` deben
+mostrar 0 %. Un fallo del sidecar, una petición rechazada o logs sin correlación
+reducirán el porcentaje. La configuración no garantiza el resultado en GCP
+sin desplegarlo y probarlo.
 
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 
@@ -379,8 +386,9 @@ Recursos creados:
 ```text
 Cliente -> API Gateway (sa-agent-lab-gateway) -> Cloud Run agent-observability-service
                                                    (sa-agent-lab-runtime, TELEMETRY_BACKEND=gcp)
-                                                   -> Cloud Run mock-mcp-server (JSON-RPC)
-   Cloud Run -> Cloud Trace / Monitoring / Cloud Logging
+                                                   -> sidecar MCP en 127.0.0.1:8081
+   Cloud Run mock-mcp-server independiente (opcional para pruebas)
+   Cloud Run -> Monitoring / Cloud Logging (Cloud Trace deshabilitado por defecto)
    Pub/Sub agent-telemetry-events --(bigquery_config)--> BigQuery telemetry_lab.simulation_traces
         \--> dead letter: agent-telemetry-dlq
 Artifact Registry agent-lab (imágenes Docker)

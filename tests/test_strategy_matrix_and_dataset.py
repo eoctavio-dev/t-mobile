@@ -22,6 +22,7 @@ from app.agent_engine import DeterministicModelAdapter, UnauthorizedToolError
 from app.agents import AGENTS
 from app.main import app
 from app.model import AgentProfile
+from app.synthetic_generator import SyntheticPrompt
 
 TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 INCOMING = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -144,6 +145,56 @@ class AdapterAndLatencyTests(unittest.TestCase):
 
 
 class DatasetTests(unittest.IsolatedAsyncioTestCase):
+    async def test_send_uses_active_span_and_requires_matching_remote_trace(
+        self,
+    ) -> None:
+        from opentelemetry import trace
+
+        mismatch = ""
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            incoming = request.headers["traceparent"].split("-")[1]
+            active = trace.get_current_span().get_span_context()
+            self.assertTrue(active.is_valid)
+            self.assertEqual(format(active.trace_id, "032x"), incoming)
+            tool_trace = "a" * 32 if mismatch == "mcp" else incoming
+            return httpx.Response(
+                200,
+                json={
+                    "tools_executed": [
+                        {
+                            "trace_id": incoming,
+                            "mcp_trace_id": tool_trace,
+                            "mcp_fallback": False,
+                            "had_spike": False,
+                        }
+                    ],
+                    "telemetry_debug": {
+                        "incoming_trace_id": "b" * 32
+                        if mismatch == "incoming"
+                        else incoming,
+                        "agent_trace_id": "c" * 32 if mismatch == "agent" else incoming,
+                        "structured_log": True,
+                    },
+                },
+            )
+
+        sample = SyntheticPrompt(domain="payments", prompt="invoice", expected_pii={})
+        with mock.patch.dict(os.environ, {"MCP_MODE": "remote"}):
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(handler), base_url="http://testserver"
+            ) as client:
+                for mismatch in ("", "incoming", "agent", "mcp"):
+                    row = await benchmark_runner._send(
+                        client,
+                        asyncio.Semaphore(1),
+                        sample,
+                        "agent-payments-0001",
+                        1,
+                        "hybrid_log_views+w3c_full_otel",
+                    )
+                    self.assertEqual(row["trace_propagated"], mismatch == "")
+
     async def test_matrix_exports_datasets_and_hybrid_full_leads(self) -> None:
         config = benchmark_runner.MatrixConfig(runs=2, requests_per_run=20, seed=7)
         with tempfile.TemporaryDirectory() as tmp:
