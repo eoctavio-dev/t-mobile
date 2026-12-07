@@ -12,7 +12,7 @@ import httpx
 from google.auth.exceptions import GoogleAuthError
 from opentelemetry.propagate import extract
 
-from app import dlp, metrics, settings, telemetry
+from app import auth_context, dlp, metrics, settings, telemetry
 from app.model import AgentProfile, ToolResult
 
 logger = logging.getLogger("agent-observability-lab.mcp-client")
@@ -193,8 +193,14 @@ class RemoteHttpMCPClient:
         self.server_url = server_url.rstrip("/")
         self.parsed = parsed
 
-    async def _auth_token(self, forwarded: str | None = None) -> str | None:
-        token = forwarded if settings.mcp_forward_auth() and forwarded else None
+    async def _resolve_mcp_bearer_token(
+        self, forwarded: str | None = None
+    ) -> str | None:
+        token = (
+            auth_context.get_forwarded_auth_token() or forwarded
+            if settings.mcp_forward_auth()
+            else None
+        )
         token = token or os.getenv("MCP_AUTH_TOKEN")
         if token:
             if self.parsed.scheme != "https":
@@ -232,7 +238,7 @@ class RemoteHttpMCPClient:
             for key, value in headers.items()
             if key.lower() not in {"authorization", "x-mcp-auth-token"}
         }
-        token = await self._auth_token(forwarded)
+        token = await self._resolve_mcp_bearer_token(forwarded)
         if token:
             outbound_headers["Authorization"] = f"Bearer {token}"
         request_id = uuid.uuid4().hex

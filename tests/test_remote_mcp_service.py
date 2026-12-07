@@ -3,12 +3,13 @@ import json
 import os
 import tempfile
 import unittest
+from typing import NoReturn
 from unittest import mock
 
 import httpx
 from google.auth.exceptions import DefaultCredentialsError
 
-from app import dlp, mcp_tools, metrics, telemetry
+from app import auth_context, dlp, mcp_tools, metrics, telemetry
 from app.agents import AGENTS
 from app.main import app as agent_app
 from app.synthetic_generator import SyntheticPrompt
@@ -319,11 +320,13 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 await mcp_tools.RemoteHttpMCPClient(
                     "https://mcp.example"
-                )._auth_token(),
+                )._resolve_mcp_bearer_token(),
                 "example",
             )
             with self.assertRaises(ValueError):
-                await mcp_tools.RemoteHttpMCPClient("http://mcp")._auth_token()
+                await mcp_tools.RemoteHttpMCPClient(
+                    "http://mcp"
+                )._resolve_mcp_bearer_token()
         with (
             mock.patch.dict(os.environ, {}, clear=True),
             mock.patch(
@@ -331,7 +334,9 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ) as fetch,
         ):
             for url in ("https://service.run.app", "https://mcp.example"):
-                token = await mcp_tools.RemoteHttpMCPClient(url)._auth_token()
+                token = await mcp_tools.RemoteHttpMCPClient(
+                    url
+                )._resolve_mcp_bearer_token()
                 self.assertEqual(token, "identity-token")
                 self.assertEqual(fetch.call_args.args[1], url)
         with (
@@ -344,7 +349,7 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
         ):
             token = await mcp_tools.RemoteHttpMCPClient(
                 "https://service.run.app"
-            )._auth_token()
+            )._resolve_mcp_bearer_token()
             self.assertIsNone(token)
             self.assertEqual(fetch.call_args.args[1], "https://service.run.app")
 
@@ -555,26 +560,34 @@ class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
             transport=httpx.ASGITransport(app=agent_app), base_url="http://agent"
         )
         self.requests: list[tuple[str | None, dict]] = []
+        self.active = 0
+        self.max_active = 0
 
     async def asyncTearDown(self) -> None:
         await self.agent.aclose()
 
     async def _remote(self, request: httpx.Request) -> httpx.Response:
-        payload = json.loads(request.content)
-        authorization = request.headers.get("authorization")
-        self.requests.append((authorization, payload))
-        if authorization not in {
-            "Bearer incoming.token",
-            "Bearer explicit.token",
-            "Bearer env.token",
-            "Bearer adc.token",
-            "Bearer matrix.token",
-            "Bearer scaling.token",
-            "Bearer concurrent1.token",
-            "Bearer concurrent2.token",
-        }:
-            return httpx.Response(403, request=request)
-        return await httpx.ASGITransport(app=mcp_app).handle_async_request(request)
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            await asyncio.sleep(0)
+            payload = json.loads(request.content)
+            authorization = request.headers.get("authorization")
+            self.requests.append((authorization, payload))
+            if authorization not in {
+                "Bearer incoming.token",
+                "Bearer explicit.token",
+                "Bearer env.token",
+                "Bearer adc.token",
+                "Bearer matrix.token",
+                "Bearer scaling.token",
+                "Bearer concurrent1.token",
+                "Bearer concurrent2.token",
+            }:
+                return httpx.Response(403, request=request)
+            return await httpx.ASGITransport(app=mcp_app).handle_async_request(request)
+        finally:
+            self.active -= 1
 
     def _client(self, **kwargs: object) -> httpx.AsyncClient:
         if "transport" in kwargs:
@@ -692,7 +705,7 @@ class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
             mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
             mock.patch(
                 "app.benchmark_runner._make_traffic",
-                return_value=([sample], ["agent-payments-0001"]),
+                return_value=([sample] * 3, ["agent-payments-0001"] * 3),
             ),
             mock.patch("app.mcp_tools.sample_latency", return_value=(1, False)),
             mock.patch("app.main.random.uniform", return_value=0),
@@ -702,7 +715,7 @@ class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
                 (
                     "/benchmark/matrix",
                     {"Authorization": "Bearer matrix.token"},
-                    {"runs": 1, "requests_per_run": 1, "concurrency": 1},
+                    {"runs": 1, "requests_per_run": 3, "concurrency": 3},
                     "Bearer matrix.token",
                 ),
                 (
@@ -711,17 +724,20 @@ class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
                         "Authorization": "Bearer incoming.token",
                         "X-MCP-Auth-Token": "scaling.token",
                     },
-                    {"agent_counts": [5], "concurrencies": [1]},
+                    {"agent_counts": [5], "concurrencies": [3]},
                     "Bearer scaling.token",
                 ),
             ):
                 with self.subTest(path=path):
                     self.requests.clear()
+                    self.max_active = 0
                     response = await self.agent.post(
                         path, headers=headers, json=payload
                     )
                     self.assertEqual(response.status_code, 200, response.text)
                     self.assertTrue(self.requests)
+                    self.assertGreaterEqual(len(self.requests), 3 * 9 * 2)
+                    self.assertGreaterEqual(self.max_active, 2)
                     self.assertTrue(all(auth == expected for auth, _ in self.requests))
                     rows = response.json()["request_rows"]
                     self.assertTrue(any(row["trace_propagated"] for row in rows))
@@ -794,3 +810,80 @@ class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(response.status_code, 400)
         self.assertNotIn("bad token", response.text)
+
+    async def test_context_token_reaches_direct_mcp_calls_and_is_reset(self) -> None:
+        reset = auth_context.set_forwarded_auth_token("bEaReR incoming.token")
+        try:
+            with (
+                mock.patch.dict(os.environ, {}, clear=True),
+                mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
+                self.assertLogs(telemetry.mcp_logger, level="INFO"),
+            ):
+                result, _ = await mcp_tools.RemoteHttpMCPClient(
+                    "https://mcp.example"
+                ).run_tool(
+                    "billing_lookup",
+                    profile=AGENTS["agent-payments-0001"],
+                    prompt="invoice",
+                    headers={},
+                )
+            self.assertFalse(result["mcp_fallback"])
+            self.assertEqual(self.requests[0][0], "Bearer incoming.token")
+        finally:
+            auth_context.reset_forwarded_auth_token(reset)
+        self.assertIsNone(auth_context.get_forwarded_auth_token())
+
+    async def test_missing_header_does_not_inherit_ambient_token(self) -> None:
+        reset = auth_context.set_forwarded_auth_token("incoming.token")
+        try:
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "MCP_MODE": "remote",
+                        "MCP_SERVER_URL": "https://mcp.example",
+                        "MCP_AUTH_TOKEN": "env.token",
+                    },
+                    clear=True,
+                ),
+                mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
+                self.assertLogs(telemetry.mcp_logger, level="INFO"),
+            ):
+                response = await self.agent.post(
+                    "/agentes/agent-payments-0001/invoke",
+                    json={"prompt": "invoice"},
+                )
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(self.requests)
+            self.assertTrue(
+                all(auth == "Bearer env.token" for auth, _ in self.requests)
+            )
+            self.assertEqual(auth_context.get_forwarded_auth_token(), "incoming.token")
+        finally:
+            auth_context.reset_forwarded_auth_token(reset)
+
+    async def test_middleware_restores_context_after_exception(self) -> None:
+        from starlette.requests import Request
+
+        from app.main import propagate_auth_token_middleware
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": "/",
+                "headers": [(b"authorization", b"Bearer explicit.token")],
+            }
+        )
+
+        async def fail(_request: Request) -> NoReturn:
+            self.assertEqual(auth_context.get_forwarded_auth_token(), "explicit.token")
+            raise RuntimeError("failure")
+
+        reset = auth_context.set_forwarded_auth_token("incoming.token")
+        try:
+            with self.assertRaisesRegex(RuntimeError, "failure"):
+                await propagate_auth_token_middleware(request, fail)
+            self.assertEqual(auth_context.get_forwarded_auth_token(), "incoming.token")
+        finally:
+            auth_context.reset_forwarded_auth_token(reset)

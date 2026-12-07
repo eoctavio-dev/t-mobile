@@ -3,14 +3,24 @@ import random
 import re
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract, inject
 
-from app import benchmark_runner, dlp, mcp_tools, metrics, strategies, telemetry
+from app import (
+    auth_context,
+    benchmark_runner,
+    dlp,
+    mcp_tools,
+    metrics,
+    strategies,
+    telemetry,
+)
 from app.agent_engine import DeterministicModelAdapter
 from app.agents import AGENTS
 from app.model import (
@@ -30,6 +40,23 @@ app = FastAPI()
 telemetry.instrument(app)
 
 
+@app.middleware("http")
+async def propagate_auth_token_middleware(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    try:
+        token = mcp_tools.forwarded_token(request.headers)
+    except mcp_tools.InvalidMCPAuthToken:
+        return JSONResponse(
+            status_code=400, content={"detail": "Invalid MCP bearer token"}
+        )
+    reset_token = auth_context.set_forwarded_auth_token(token)
+    try:
+        return await call_next(request)
+    finally:
+        auth_context.reset_forwarded_auth_token(reset_token)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "healthy", "service": "agen-simulator"}
@@ -45,36 +72,23 @@ def metrics_summary() -> dict[str, dict[str, object]]:
     return metrics.summary()
 
 
-def _mcp_forwarded_token(request: Request) -> str | None:
-    try:
-        return mcp_tools.forwarded_token(request.headers)
-    except mcp_tools.InvalidMCPAuthToken as error:
-        raise HTTPException(
-            status_code=400, detail="Invalid MCP bearer token"
-        ) from error
-
-
 @app.post("/benchmark/matrix")
 async def benchmark_matrix(
-    request: Request,
     config: benchmark_runner.MatrixConfig | None = None,
 ) -> dict[str, object]:
     return await benchmark_runner.run_matrix(
         app,
         config or benchmark_runner.MatrixConfig(),
-        forwarded_token=_mcp_forwarded_token(request),
     )
 
 
 @app.post("/benchmark/scaling")
 async def benchmark_scaling(
-    request: Request,
     config: benchmark_runner.ScalingConfig | None = None,
 ) -> dict[str, object]:
     return await benchmark_runner.run_scaling(
         app,
         config or benchmark_runner.ScalingConfig(),
-        forwarded_token=_mcp_forwarded_token(request),
     )
 
 
@@ -166,7 +180,6 @@ async def _execute(
                 parent_context = Context()
 
     structured = otel.structured_logs and combo.logging.local_dlp
-    mcp_token = _mcp_forwarded_token(http_request)
 
     with telemetry.tracer.start_as_current_span(
         "agent.invoke", context=parent_context
@@ -214,8 +227,6 @@ async def _execute(
                     arch_pattern=combo.label,
                     reason="broken_trace_context",
                 )
-            if mcp_token:
-                outbound_headers["X-MCP-Auth-Token"] = mcp_token
             result, log_payload = await mcp_tools.run_tool(
                 command.tool_name,
                 profile=profile,
