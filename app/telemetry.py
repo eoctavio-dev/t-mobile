@@ -73,6 +73,9 @@ if not mcp_logger.handlers:
 
 def emit_log(record: dict[str, object]) -> None:
     """Emite el registro como una línea JSON en stdout (jsonPayload)."""
+    from app import governance_views
+
+    governance_views.capture(record)
     severity = str(record.get("severity", "INFO")).upper()
     level = getattr(logging, severity, logging.INFO)
     mcp_logger.log(

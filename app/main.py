@@ -16,6 +16,7 @@ from app import (
     auth_context,
     benchmark_runner,
     dlp,
+    governance_views,
     mcp_tools,
     metrics,
     strategies,
@@ -59,6 +60,7 @@ async def propagate_auth_token_middleware(
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    governance_views.emit_health()
     return {"status": "healthy", "service": "agen-simulator"}
 
 
@@ -70,6 +72,16 @@ def list_agents() -> list[AgentProfile]:
 @app.get("/metrics/summary")
 def metrics_summary() -> dict[str, dict[str, object]]:
     return metrics.summary()
+
+
+@app.get("/governance/team-view/{team_id}")
+def governance_team_view(team_id: str) -> dict[str, object]:
+    try:
+        return governance_views.team_view(team_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Team not found") from error
+    except governance_views.GovernanceUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 @app.post("/benchmark/matrix")
@@ -249,6 +261,23 @@ async def _execute(
             span_id = str(result["span_id"])
 
     await combo.logging.dlp_stage(1 + len(plan.commands))
+
+    governance_views.emit_request(
+        team_id=profile.team_id,
+        agent_id=profile.agent_id,
+        otel_strategy=otel.name,
+        trace_id=agent_trace_id,
+        span_id=agent_span_id,
+        correlated=incoming_trace_id is not None
+        and incoming_trace_id == agent_trace_id
+        and all(
+            tool.trace_id == incoming_trace_id and not tool.mcp_fallback
+            for tool in tools_executed
+        ),
+        structured=structured,
+        redactions=dlp.count_pii(request.prompt),
+        tool_latencies=[(tool.tool, tool.latency_ms) for tool in tools_executed],
+    )
 
     return AgentResponse(
         agent_id=profile.agent_id,

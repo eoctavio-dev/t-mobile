@@ -1,0 +1,6 @@
+{
+  "team-payments": "resource.type=\"cloud_run_revision\" AND jsonPayload.team_id=\"team-payments\"",
+  "team-network": "resource.type=\"cloud_run_revision\" AND jsonPayload.team_id=\"team-network\"",
+  "team-cyber": "resource.type=\"cloud_run_revision\" AND jsonPayload.team_id=\"team-cyber\"",
+  "team-support": "resource.type=\"cloud_run_revision\" AND jsonPayload.team_id=\"team-support\""
+}
