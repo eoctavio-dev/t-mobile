@@ -1,8 +1,9 @@
 PYTHON ?= python
 
-.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy
+.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy probe-w3c probe-broken probe-governance probe-matrix probe-scaling probe-chain probe-compare
 
 IMAGE ?= agent-observability-lab:local
+STAGE ?= v0.09
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -39,6 +40,12 @@ benchmark-matrix:
 
 benchmark-scaling:
 	$(PYTHON) scripts/benchmark_scaling.py
+
+probe-w3c probe-broken probe-governance probe-matrix probe-scaling probe-compare:
+	$(PYTHON) scripts/e2e_probe.py $(patsubst probe-%,%,$@)
+
+probe-chain:
+	$(PYTHON) scripts/e2e_probe.py chain --stage "$(STAGE)"
 
 docker-build:
 	docker build -t $(IMAGE) .

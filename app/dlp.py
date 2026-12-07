@@ -10,6 +10,7 @@ SAMPLED_FIELD = "logging.googleapis.com/trace_sampled"
 
 SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
+CARD_PATTERN = re.compile(r"(?<![A-Za-z0-9])(?:\d[ -]?){12,18}\d(?![A-Za-z0-9])")
 
 
 # Formatos US de Faker: 555-123-4567, (555)123-4567, 555.123.4567, +1-..., 001-..., x123
@@ -23,7 +24,16 @@ PHONE_PATTERN = re.compile(
 def mask_pii(text: str) -> str:
     text = SSN_PATTERN.sub("[REDACTED_SSN]", text)
     text = EMAIL_PATTERN.sub("[REDACTED_EMAIL]", text)
+    text = CARD_PATTERN.sub("[REDACTED_CARD]", text)
     return PHONE_PATTERN.sub("[REDACTED_PHONE]", text)
+
+
+def count_pii(text: str) -> int:
+    count = 0
+    for pattern in (SSN_PATTERN, EMAIL_PATTERN, CARD_PATTERN, PHONE_PATTERN):
+        text, matches = pattern.subn("[REDACTED]", text)
+        count += matches
+    return count
 
 
 def redact_pii(
@@ -67,6 +77,7 @@ def build_log_record(
         "agent_id": agent_id,
         "team_id": team_id,
         "project_id": project_id,
+        "service_name": settings.otel_service_name(),
         "tool_name": tool_name,
         "logging_strategy": logging_strategy,
         "otel_strategy": otel_strategy,

@@ -1,0 +1,239 @@
+"""Vistas lógicas de eventos; no sustituyen autorización IAM por equipo."""
+
+import json
+import logging
+import re
+import threading
+from collections import deque
+
+import google.auth
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import AuthorizedSession
+from requests import RequestException
+
+from app import dlp, logging_gcp, settings
+from app.agents import AGENTS
+
+logger = logging.getLogger("agent-observability-lab.governance")
+event_logger = logging.getLogger("agent-observability-lab.governance-events")
+event_logger.setLevel(logging.INFO)
+event_logger.propagate = False
+if not event_logger.handlers:
+    event_logger.addHandler(logging_gcp.build_handler())
+_events: deque[dict[str, object]] = deque(maxlen=1000)
+_lock = threading.Lock()
+_teams = frozenset(profile.team_id for profile in AGENTS.values())
+_sensitive_keys = {
+    "authorization",
+    "x_mcp_auth_token",
+    "token",
+    "access_token",
+    "id_token",
+}
+_bearer = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*")
+
+
+class GovernanceUnavailable(RuntimeError):
+    pass
+
+
+def capture(record: dict[str, object]) -> None:
+    if isinstance(record.get("team_id"), str):
+        with _lock:
+            _events.append(record.copy())
+
+
+def emit_health() -> None:
+    if settings.telemetry_backend() == "gcp":
+        event_logger.info(
+            json.dumps(
+                {
+                    "severity": "INFO",
+                    "event_type": "governance_health",
+                    "service_name": settings.otel_service_name(),
+                }
+            )
+        )
+
+
+def emit_request(
+    *,
+    team_id: str,
+    agent_id: str,
+    otel_strategy: str,
+    trace_id: str,
+    span_id: str,
+    correlated: bool,
+    structured: bool,
+    redactions: int,
+    tool_latencies: list[tuple[str, float]],
+) -> None:
+    record = dlp.build_log_record(
+        severity="INFO",
+        message="governance request completed",
+        agent_id=agent_id,
+        team_id=team_id,
+        tool_name=None,
+        trace_id=trace_id,
+        span_id=span_id,
+        otel_strategy=otel_strategy,
+    )
+    if not structured:
+        record.pop(dlp.TRACE_FIELD, None)
+        record.pop(dlp.SPAN_FIELD, None)
+        record.pop(dlp.SAMPLED_FIELD, None)
+    record.update(
+        event_type="governance_request",
+        correlated=correlated and structured,
+        dlp_redactions=redactions,
+    )
+    capture(record)
+    if settings.telemetry_backend() == "gcp":
+        event_logger.info(json.dumps(record))
+        for tool_name, latency in tool_latencies:
+            event_logger.info(
+                json.dumps(
+                    {
+                        **record,
+                        "event_type": "governance_mcp_call",
+                        "tool_name": tool_name,
+                        "mcp_latency_ms": latency,
+                    }
+                )
+            )
+
+
+def team_filter(team_id: str) -> str:
+    return f'resource.type="cloud_run_revision" AND jsonPayload.team_id="{team_id}"'
+
+
+def _cloud_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
+    project = settings.gcp_project_id()
+    location = "global"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", project):
+        raise GovernanceUnavailable("Invalid GCP project ID")
+    try:
+        credentials, _ = google.auth.default(
+            scopes=["https://www.googleapis.com/auth/logging.read"]
+        )
+        with AuthorizedSession(credentials) as session:
+            response = session.post(
+                "https://logging.googleapis.com/v2/entries:list",
+                json={
+                    "resourceNames": [
+                        f"projects/{project}/locations/{location}/buckets/_Default/views/_AllLogs"
+                    ],
+                    "filter": team_filter(team_id),
+                    "orderBy": "timestamp desc",
+                    "pageSize": 1000,
+                },
+                timeout=15,
+            )
+            response.raise_for_status()
+            body = response.json()
+    except (GoogleAuthError, RequestException, ValueError) as error:
+        logger.error("Cloud Logging query failed (%s)", type(error).__name__)
+        raise GovernanceUnavailable("Cloud Logging query failed") from error
+    if not isinstance(body, dict) or not isinstance(body.get("entries", []), list):
+        raise GovernanceUnavailable("Invalid Cloud Logging response")
+    entries = body.get("entries", [])
+    records = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(
+            entry.get("jsonPayload"), dict
+        ):
+            continue
+        record = entry["jsonPayload"]
+        if record.get("team_id") != team_id:
+            continue
+        record = record.copy()
+        if isinstance(entry.get("trace"), str):
+            record[dlp.TRACE_FIELD] = entry["trace"]
+        if isinstance(entry.get("spanId"), str):
+            record[dlp.SPAN_FIELD] = entry["spanId"]
+        records.append(record)
+    return records, bool(body.get("nextPageToken"))
+
+
+def _sanitize(value: object) -> object:
+    if isinstance(value, str):
+        return dlp.mask_pii(_bearer.sub("Bearer [REDACTED]", value))
+    if isinstance(value, list):
+        return [_sanitize(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            _sanitize(key) if isinstance(key, str) else key: "[REDACTED]"
+            if isinstance(key, str) and key.lower().replace("-", "_") in _sensitive_keys
+            else (
+                item
+                if key in {dlp.TRACE_FIELD, dlp.SPAN_FIELD}
+                and isinstance(item, str)
+                and re.fullmatch(
+                    r"(?:projects/[a-z0-9-]+/traces/)?[0-9a-f]{16,32}", item
+                )
+                else _sanitize(item)
+            )
+            for key, item in value.items()
+        }
+    return value
+
+
+def _count_unmasked(value: object) -> int:
+    if isinstance(value, str):
+        return dlp.count_pii(value)
+    if isinstance(value, list):
+        return sum(_count_unmasked(item) for item in value)
+    if isinstance(value, dict):
+        return sum(
+            _count_unmasked(item)
+            for key, item in value.items()
+            if key not in {dlp.TRACE_FIELD, dlp.SPAN_FIELD}
+        )
+    return 0
+
+
+def team_view(team_id: str) -> dict[str, object]:
+    if team_id not in _teams:
+        raise KeyError(team_id)
+    if settings.telemetry_backend() == "gcp":
+        records, truncated = _cloud_events(team_id)
+        source = "cloud_logging_default"
+    else:
+        with _lock:
+            records = [event.copy() for event in _events if event["team_id"] == team_id]
+            truncated = len(_events) == _events.maxlen
+        source = "instance_memory"
+    correlated_traces = {
+        record[dlp.TRACE_FIELD]
+        for record in records
+        if record.get("event_type") == "governance_request"
+        and record.get("correlated") is True
+        and isinstance(record.get(dlp.TRACE_FIELD), str)
+    }
+    correlated = sum(
+        isinstance(record.get(dlp.TRACE_FIELD), str)
+        and record.get(dlp.TRACE_FIELD) in correlated_traces
+        for record in records
+    )
+    leaks = sum(_count_unmasked(record) for record in records)
+    safe_records = [_sanitize(record) for record in records]
+    project = settings.gcp_project_id()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", project):
+        raise GovernanceUnavailable("Invalid GCP project ID")
+    return {
+        "team_id": team_id,
+        "total_events": len(records),
+        "correlated_events": correlated,
+        "correlation_rate_pct": round(100 * correlated / len(records), 2)
+        if records
+        else 0.0,
+        "pii_leaks_detected": leaks,
+        "records": safe_records,
+        "source": source,
+        "truncated": truncated,
+        "cloud_logging_filter": team_filter(team_id),
+        "log_analytics_sql": (
+            f"SELECT * FROM `{project}.global._Default._AllLogs` "
+            f"WHERE JSON_VALUE(json_payload.team_id) = '{team_id}'"
+        ),
+    }

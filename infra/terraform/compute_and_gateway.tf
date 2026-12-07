@@ -76,6 +76,16 @@ resource "google_cloud_run_v2_service" "agent" {
         container_port = 8080
       }
 
+      liveness_probe {
+        http_get {
+          path = "/health"
+          port = 8080
+        }
+        period_seconds    = 30
+        timeout_seconds   = 2
+        failure_threshold = 3
+      }
+
       env {
         name  = "APP_MODULE"
         value = "app.main:app"
@@ -123,6 +133,16 @@ resource "google_cloud_run_v2_service" "agent" {
           path = "/health"
           port = 8081
         }
+      }
+
+      liveness_probe {
+        http_get {
+          path = "/health"
+          port = 8081
+        }
+        period_seconds    = 30
+        timeout_seconds   = 2
+        failure_threshold = 3
       }
 
       env {

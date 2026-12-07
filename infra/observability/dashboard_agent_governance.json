@@ -1,0 +1,106 @@
+{
+  "displayName": "T-Mobile AI Agent Governance & OTel Correlation",
+  "mosaicLayout": {
+    "columns": 12,
+    "tiles": [
+      {
+        "width": 6,
+        "height": 4,
+        "widget": {
+          "title": "E2E correlation by team and strategy (ratio)",
+          "xyChart": {
+            "dataSets": [
+              {
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilterRatio": {
+                    "numerator": {
+                      "filter": "metric.type=\"logging.googleapis.com/user/agent_e2e_correlated_requests\" resource.type=\"cloud_run_revision\"",
+                      "aggregation": {
+                        "alignmentPeriod": "60s",
+                        "perSeriesAligner": "ALIGN_SUM",
+                        "crossSeriesReducer": "REDUCE_SUM",
+                        "groupByFields": ["metric.label.\"team_id\"", "metric.label.\"otel_strategy\""]
+                      }
+                    },
+                    "denominator": {
+                      "filter": "metric.type=\"logging.googleapis.com/user/agent_e2e_total_requests\" resource.type=\"cloud_run_revision\"",
+                      "aggregation": {
+                        "alignmentPeriod": "60s",
+                        "perSeriesAligner": "ALIGN_SUM",
+                        "crossSeriesReducer": "REDUCE_SUM",
+                        "groupByFields": ["metric.label.\"team_id\"", "metric.label.\"otel_strategy\""]
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "yAxis": {"label": "correlated / total", "scale": "LINEAR"}
+          }
+        }
+      },
+      {
+        "xPos": 6,
+        "width": 6,
+        "height": 4,
+        "widget": {
+          "title": "MCP latency P50 / P95 / P99 by team and tool (ms)",
+          "xyChart": {
+            "dataSets": [
+              {
+                "legendTemplate": "P50 ${metric.labels.team_id} ${metric.labels.tool_name}",
+                "plotType": "LINE",
+                "timeSeriesQuery": {"timeSeriesFilter": {"filter": "metric.type=\"logging.googleapis.com/user/agent_mcp_latency_ms\" resource.type=\"cloud_run_revision\"", "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_PERCENTILE_50"}}}
+              },
+              {
+                "legendTemplate": "P95 ${metric.labels.team_id} ${metric.labels.tool_name}",
+                "plotType": "LINE",
+                "timeSeriesQuery": {"timeSeriesFilter": {"filter": "metric.type=\"logging.googleapis.com/user/agent_mcp_latency_ms\" resource.type=\"cloud_run_revision\"", "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_PERCENTILE_95"}}}
+              },
+              {
+                "legendTemplate": "P99 ${metric.labels.team_id} ${metric.labels.tool_name}",
+                "plotType": "LINE",
+                "timeSeriesQuery": {"timeSeriesFilter": {"filter": "metric.type=\"logging.googleapis.com/user/agent_mcp_latency_ms\" resource.type=\"cloud_run_revision\"", "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_PERCENTILE_99"}}}
+              }
+            ],
+            "yAxis": {"label": "ms", "scale": "LINEAR"}
+          }
+        }
+      },
+      {
+        "yPos": 4,
+        "width": 6,
+        "height": 4,
+        "widget": {
+          "title": "Requests by team (no dedicated sinks)",
+          "xyChart": {
+            "dataSets": [
+              {
+                "plotType": "LINE",
+                "timeSeriesQuery": {"timeSeriesFilter": {"filter": "metric.type=\"logging.googleapis.com/user/agent_e2e_total_requests\" resource.type=\"cloud_run_revision\"", "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_SUM", "crossSeriesReducer": "REDUCE_SUM", "groupByFields": ["metric.label.\"team_id\""]}}}
+              }
+            ]
+          }
+        }
+      },
+      {
+        "xPos": 6,
+        "yPos": 4,
+        "width": 6,
+        "height": 4,
+        "widget": {
+          "title": "Agent and MCP sidecar health-check responses",
+          "xyChart": {
+            "dataSets": [
+              {
+                "plotType": "LINE",
+                "timeSeriesQuery": {"timeSeriesFilter": {"filter": "metric.type=\"logging.googleapis.com/user/agent_container_health_checks\" resource.type=\"cloud_run_revision\"", "aggregation": {"alignmentPeriod": "60s", "perSeriesAligner": "ALIGN_SUM", "crossSeriesReducer": "REDUCE_SUM", "groupByFields": ["metric.label.\"service_name\""]}}}
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

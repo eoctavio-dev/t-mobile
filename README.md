@@ -368,6 +368,70 @@ mostrar 0 %. Un fallo del sidecar, una petición rechazada o logs sin correlaci�
 reducirán el porcentaje. La configuración no garantiza el resultado en GCP
 sin desplegarlo y probarlo.
 
+## Gobernanza y probes E2E (v0.09)
+
+El catálogo [log_analytics_queries.sql](infra/observability/log_analytics_queries.sql)
+usa `_Default._AllLogs`; sustituye `PROJECT_ID` y `LOCATION` por los valores
+del bucket y habilita Log Analytics para el bucket existente si aún no está
+habilitado. Los [filtros por equipo](infra/observability/logging_filters.json)
+son filtros lógicos, **no controles de acceso**: no se crean buckets, vistas ni
+sinks por equipo. La consulta de DLP busca patrones comunes sin enmascarar; un
+resultado de cero no demuestra ausencia de toda PII.
+
+`GET /governance/team-view/{team_id}` admite `team-payments`, `team-network`,
+`team-cyber` y `team-support`. Con `TELEMETRY_BACKEND=memory` inspecciona los
+últimos 1000 eventos estructurados de la instancia; con `gcp` consulta hasta
+1000 entradas de `_Default/_AllLogs` en `global` mediante Cloud Logging. La
+cuenta de ejecución necesita permisos de lectura de la vista. Se devuelve
+`source` y `truncated`; los conteos y porcentajes representan únicamente las
+entradas devueltas, no un total histórico. La correlación cuenta eventos cuya
+traza coincide con un evento de solicitud completa correlacionada; trazas
+incompletas o logs sin `team_id` no pueden contabilizarse. Las entradas se
+sanitizan antes de devolverlas y los errores de Cloud Logging producen HTTP 503,
+sin recurrir silenciosamente a datos locales. La ingestión de Cloud Logging
+puede tardar. Cloud Run IAM protege el servicio, pero este endpoint no
+implementa autorización por equipo: cualquier invocador autorizado puede
+consultar los cuatro equipos.
+
+Terraform añade métricas basadas en logs y el dashboard
+`T-Mobile AI Agent Governance & OTel Correlation`. El porcentaje usa eventos
+de solicitud completa correlacionados frente al total, con la misma limitación
+de logs estructurados que el benchmark. Las latencias MCP son distribuciones
+por equipo y herramienta; `agent_dlp_redactions_total` es una distribución
+cuyo **sum** representa la cantidad de redacciones, no el número de solicitudes.
+Los paneles de salud muestran respuestas a los probes por contenedor, no una
+garantía de disponibilidad: ausencia de datos puede indicar falta de tráfico,
+ingestión o permisos. Crear métricas y dashboards requiere los permisos
+correspondientes, no concedidos por este Terraform.
+
+Los probes requieren un despliegue remoto MCP funcional; no consideran éxito un
+fallback ni el simulador local. Usan `AGENT_URL` y `TOKEN` si están definidos;
+en caso contrario llaman a `gcloud` para obtener URL y token. El token debe
+tener audiencia aceptada y permiso de invocación. No lo publiques ni lo guardes
+en archivos. `PROJECT_ID` y `REGION` seleccionan el servicio al resolver la URL.
+
+```bash
+make probe-w3c
+make probe-broken
+make probe-governance
+make probe-matrix
+make probe-scaling
+make probe-chain STAGE=v0.09
+make probe-compare
+# También se puede elegir explícitamente la URL (TOKEN viene del entorno):
+python scripts/e2e_probe.py --base-url "$AGENT_URL" w3c
+```
+
+El argumento opcional `--token` existe para automatización, pero puede quedar
+visible en la lista de procesos; evita usarlo en máquinas compartidas.
+`probe-governance` genera tráfico para payments y cyber y espera brevemente la
+ingestión; falla si no hay entradas, están truncadas o los equipos no coinciden.
+`probe-chain` ejecuta los cinco probes en secuencia y guarda un snapshot sin
+credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
+es escribible, copia el snapshot allí. `probe-compare` lee el directorio
+`runs` del `DATASET_DIR` activo. Un fallo detiene la cadena y no crea un
+snapshot de éxito.
+
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 
 La infraestructura vive en [infra/terraform/](infra/terraform) y se opera con

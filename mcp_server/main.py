@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract
 
-from app import mcp_tools, telemetry
+from app import governance_views, mcp_tools, telemetry
 from mcp_server import tools
 
 app = FastAPI()
@@ -17,6 +17,7 @@ logger = logging.getLogger("agent-observability-lab.mcp-server")
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    governance_views.emit_health()
     return {"status": "healthy", "service": "mock-mcp-server"}
 
 

@@ -16,6 +16,7 @@ TF_FILES = [
     "iam_wif.tf",
     "storage_and_messaging.tf",
     "logging_views.tf",
+    "monitoring_dashboard.tf",
     "compute_and_gateway.tf",
     "outputs.tf",
     "backend.tf",
