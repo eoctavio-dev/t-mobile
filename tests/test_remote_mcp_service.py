@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import tempfile
@@ -10,6 +11,7 @@ from google.auth.exceptions import DefaultCredentialsError
 from app import dlp, mcp_tools, metrics, telemetry
 from app.agents import AGENTS
 from app.main import app as agent_app
+from app.synthetic_generator import SyntheticPrompt
 from mcp_server.main import app as mcp_app
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -430,8 +432,11 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     result = response.json()
                     debug = result["telemetry_debug"]
                     self.assertFalse(debug["correlated"])
+                    self.assertTrue(debug["mcp_fallback"])
+                    self.assertEqual(debug["mcp_fallback_reason"], "remote_http_403")
                     for tool in result["tools_executed"]:
                         self.assertTrue(tool["mcp_fallback"])
+                        self.assertEqual(tool["mcp_fallback_reason"], "remote_http_403")
                         self.assertIsNone(tool["mcp_trace_id"])
                         self.assertIsNone(tool["mcp_span_id"])
                         self.assertEqual(tool["trace_id"] == TRACE_ID, same_trace)
@@ -541,3 +546,251 @@ class MCPIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["mcp_fallback"])
         self.assertTrue(any("Unable to obtain" in msg for msg in warnings.output))
         self.assertTrue(any("HTTP 403" in msg for msg in warnings.output))
+
+
+class MCPAuthForwardingTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.real_client = httpx.AsyncClient
+        self.agent = self.real_client(
+            transport=httpx.ASGITransport(app=agent_app), base_url="http://agent"
+        )
+        self.requests: list[tuple[str | None, dict]] = []
+
+    async def asyncTearDown(self) -> None:
+        await self.agent.aclose()
+
+    async def _remote(self, request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        authorization = request.headers.get("authorization")
+        self.requests.append((authorization, payload))
+        if authorization not in {
+            "Bearer incoming.token",
+            "Bearer explicit.token",
+            "Bearer env.token",
+            "Bearer adc.token",
+            "Bearer matrix.token",
+            "Bearer scaling.token",
+            "Bearer concurrent1.token",
+            "Bearer concurrent2.token",
+        }:
+            return httpx.Response(403, request=request)
+        return await httpx.ASGITransport(app=mcp_app).handle_async_request(request)
+
+    def _client(self, **kwargs: object) -> httpx.AsyncClient:
+        if "transport" in kwargs:
+            return self.real_client(**kwargs)
+        return self.real_client(transport=httpx.MockTransport(self._remote), **kwargs)
+
+    async def test_forwarded_authorization_and_explicit_token_take_priority(
+        self,
+    ) -> None:
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_MODE": "remote",
+                    "MCP_SERVER_URL": "https://mcp.example",
+                    "MCP_AUTH_TOKEN": "env.token",
+                },
+                clear=True,
+            ),
+            mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
+            mock.patch("google.oauth2.id_token.fetch_id_token") as fetch,
+            self.assertLogs(telemetry.mcp_logger, level="INFO") as logs,
+        ):
+            for headers, expected in (
+                ({"Authorization": "Bearer incoming.token"}, "Bearer incoming.token"),
+                (
+                    {
+                        "Authorization": "Bearer incoming.token",
+                        "X-MCP-Auth-Token": "explicit.token",
+                    },
+                    "Bearer explicit.token",
+                ),
+                (
+                    {"X-MCP-Auth-Token": "Bearer explicit.token"},
+                    "Bearer explicit.token",
+                ),
+            ):
+                with self.subTest(headers=headers):
+                    self.requests.clear()
+                    response = await self.agent.post(
+                        "/agentes/agent-payments-0001/invoke",
+                        headers={**headers, "traceparent": TRACEPARENT},
+                        json={"prompt": "invoice"},
+                    )
+                    self.assertEqual(response.status_code, 200, response.text)
+                    debug = response.json()["telemetry_debug"]
+                    self.assertTrue(debug["correlated"])
+                    for tool in response.json()["tools_executed"]:
+                        self.assertFalse(tool["mcp_fallback"])
+                        self.assertEqual(tool["mcp_trace_id"], debug["agent_trace_id"])
+                    self.assertTrue(self.requests)
+                    self.assertTrue(all(auth == expected for auth, _ in self.requests))
+                    self.assertTrue(
+                        all(
+                            "incoming.token" not in json.dumps(body)
+                            and "explicit.token" not in json.dumps(body)
+                            for _, body in self.requests
+                        )
+                    )
+                    self.assertNotIn("incoming.token", response.text)
+                    self.assertNotIn("explicit.token", response.text)
+            fetch.assert_not_called()
+        self.assertNotIn("incoming.token", "\n".join(logs.output))
+        self.assertNotIn("explicit.token", "\n".join(logs.output))
+
+    async def test_disabled_forwarding_uses_environment_or_adc_token(self) -> None:
+        env = {
+            "MCP_MODE": "remote",
+            "MCP_SERVER_URL": "https://mcp.example",
+            "MCP_FORWARD_AUTH": "false",
+            "MCP_AUTH_TOKEN": "env.token",
+        }
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
+            mock.patch(
+                "google.oauth2.id_token.fetch_id_token", return_value="adc.token"
+            ) as fetch,
+            self.assertLogs(telemetry.mcp_logger, level="INFO"),
+        ):
+            for configured, expected in (
+                ("env.token", "Bearer env.token"),
+                ("", "Bearer adc.token"),
+            ):
+                self.requests.clear()
+                os.environ["MCP_AUTH_TOKEN"] = configured
+                response = await self.agent.post(
+                    "/agentes/agent-payments-0001/invoke",
+                    headers={
+                        "Authorization": "Bearer incoming.token",
+                        "X-MCP-Auth-Token": "explicit.token",
+                        "traceparent": TRACEPARENT,
+                    },
+                    json={"prompt": "invoice"},
+                )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertTrue(self.requests)
+                self.assertTrue(all(auth == expected for auth, _ in self.requests))
+                self.assertTrue(response.json()["telemetry_debug"]["correlated"])
+            self.assertEqual(fetch.call_args.args[1], "https://mcp.example")
+
+    async def test_benchmarks_forward_request_token_without_exposing_it(self) -> None:
+        sample = SyntheticPrompt(domain="payments", prompt="invoice", expected_pii={})
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_MODE": "remote",
+                    "MCP_SERVER_URL": "https://mcp.example",
+                    "DATASET_DIR": tmp,
+                },
+                clear=True,
+            ),
+            mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
+            mock.patch(
+                "app.benchmark_runner._make_traffic",
+                return_value=([sample], ["agent-payments-0001"]),
+            ),
+            mock.patch("app.mcp_tools.sample_latency", return_value=(1, False)),
+            mock.patch("app.main.random.uniform", return_value=0),
+            mock.patch("app.telemetry.emit_log", wraps=telemetry.emit_log) as emitted,
+        ):
+            for path, headers, payload, expected in (
+                (
+                    "/benchmark/matrix",
+                    {"Authorization": "Bearer matrix.token"},
+                    {"runs": 1, "requests_per_run": 1, "concurrency": 1},
+                    "Bearer matrix.token",
+                ),
+                (
+                    "/benchmark/scaling",
+                    {
+                        "Authorization": "Bearer incoming.token",
+                        "X-MCP-Auth-Token": "scaling.token",
+                    },
+                    {"agent_counts": [5], "concurrencies": [1]},
+                    "Bearer scaling.token",
+                ),
+            ):
+                with self.subTest(path=path):
+                    self.requests.clear()
+                    response = await self.agent.post(
+                        path, headers=headers, json=payload
+                    )
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertTrue(self.requests)
+                    self.assertTrue(all(auth == expected for auth, _ in self.requests))
+                    rows = response.json()["request_rows"]
+                    self.assertTrue(any(row["trace_propagated"] for row in rows))
+                    self.assertNotIn("matrix.token", response.text)
+                    self.assertNotIn("scaling.token", response.text)
+                    self.assertTrue(
+                        all(
+                            "token" not in json.dumps(body) for _, body in self.requests
+                        )
+                    )
+            log_contents = " ".join(
+                str(call.args[0]) for call in emitted.call_args_list
+            )
+            self.assertNotIn("matrix.token", log_contents)
+            self.assertNotIn("scaling.token", log_contents)
+
+    async def test_concurrent_requests_keep_tokens_isolated(self) -> None:
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"MCP_MODE": "remote", "MCP_SERVER_URL": "https://mcp.example"},
+                clear=True,
+            ),
+            mock.patch("app.mcp_tools.httpx.AsyncClient", side_effect=self._client),
+            self.assertLogs(telemetry.mcp_logger, level="INFO"),
+        ):
+            responses = await asyncio.gather(
+                *(
+                    self.agent.post(
+                        "/agentes/agent-payments-0001/invoke",
+                        headers={
+                            "Authorization": f"Bearer concurrent{index}.token",
+                            "traceparent": TRACEPARENT,
+                        },
+                        json={"prompt": f"invoice-{index}"},
+                    )
+                    for index in (1, 2)
+                )
+            )
+        self.assertTrue(all(response.status_code == 200 for response in responses))
+        self.assertEqual(len(self.requests), 4)
+        self.assertTrue(
+            all(
+                auth
+                == f"Bearer concurrent{body['params']['arguments']['prompt'][-1]}.token"
+                for auth, body in self.requests
+            )
+        )
+
+    async def test_forwarded_token_is_never_sent_over_http(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"MCP_FORWARD_AUTH": "true"}, clear=True),
+            mock.patch("app.mcp_tools.httpx.AsyncClient") as client,
+            self.assertRaisesRegex(ValueError, "HTTPS"),
+        ):
+            await mcp_tools.RemoteHttpMCPClient("http://mcp").run_tool(
+                "billing_lookup",
+                profile=AGENTS["agent-payments-0001"],
+                prompt="invoice",
+                headers={"Authorization": "Bearer incoming.token"},
+            )
+        client.assert_not_called()
+
+    async def test_invalid_explicit_token_is_rejected(self) -> None:
+        with mock.patch.dict(os.environ, {"MCP_FORWARD_AUTH": "true"}, clear=True):
+            response = await self.agent.post(
+                "/agentes/agent-payments-0001/invoke",
+                headers={"X-MCP-Auth-Token": "bad token"},
+                json={"prompt": "invoice"},
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("bad token", response.text)

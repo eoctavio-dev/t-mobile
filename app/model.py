@@ -26,6 +26,7 @@ class ToolResult(BaseModel):
     mcp_trace_id: str | None = None
     mcp_span_id: str | None = None
     mcp_fallback: bool = False
+    mcp_fallback_reason: str | None = None
 
 
 class TelemetryDebug(BaseModel):
@@ -38,6 +39,8 @@ class TelemetryDebug(BaseModel):
     log_payload: dict[str, object]
     agent_trace_id: str | None = None
     agent_span_id: str | None = None
+    mcp_fallback: bool = False
+    mcp_fallback_reason: str | None = None
 
 
 class AgentResponse(BaseModel):

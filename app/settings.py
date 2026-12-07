@@ -17,6 +17,13 @@ def enable_cloud_trace() -> bool:
     return value == "true"
 
 
+def mcp_forward_auth() -> bool:
+    value = os.getenv("MCP_FORWARD_AUTH", "true").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("MCP_FORWARD_AUTH must be true or false")
+    return value == "true"
+
+
 def gcp_project_id() -> str:
     return os.getenv("GCP_PROJECT_ID") or DEFAULT_PROJECT_ID
 
