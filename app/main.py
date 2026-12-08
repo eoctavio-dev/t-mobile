@@ -14,8 +14,10 @@ from opentelemetry.context import Context
 from opentelemetry.propagate import extract, inject
 
 from app import (
+    architecture_report,
     auth_context,
     benchmark_runner,
+    bigquery_sink,
     dlp,
     governance_views,
     mcp_tools,
@@ -85,10 +87,26 @@ def ui() -> HTMLResponse:
 
 @app.get("/governance/overview")
 def governance_overview() -> dict[str, object]:
+    windows = bigquery_sink.recent_windows()
     return {
         **governance_views.overview(),
         "latest_benchmark": getattr(app.state, "latest_benchmark", None),
+        "latest_soak_window": windows[-1] if windows else None,
+        "soak_windows": windows,
     }
+
+
+@app.post("/telemetry/flush-bigquery")
+def flush_bigquery(
+    request: bigquery_sink.FlushRequest | None = None,
+) -> dict[str, object]:
+    request = request or bigquery_sink.FlushRequest()
+    return bigquery_sink.flush(request)
+
+
+@app.get("/reports/architecture-summary")
+def architecture_summary() -> dict[str, str]:
+    return {"markdown": architecture_report.generate()}
 
 
 @app.get("/governance/team-view/{team_id}")

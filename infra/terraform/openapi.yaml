@@ -13,6 +13,20 @@ x-google-backend:
   address: "${cloud_run_url}"
   path_translation: APPEND_PATH_TO_ADDRESS
 paths:
+  /telemetry/flush-bigquery:
+    post:
+      operationId: flushBigquery
+      summary: Export instance events and trend windows.
+      responses:
+        "200":
+          description: Export result.
+  /reports/architecture-summary:
+    get:
+      operationId: architectureSummary
+      summary: Architecture benchmark report.
+      responses:
+        "200":
+          description: Report in Markdown.
   /ui:
     get:
       operationId: ui

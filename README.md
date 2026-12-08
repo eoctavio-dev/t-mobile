@@ -500,12 +500,64 @@ ingestión; falla si no hay entradas, están truncadas o los equipos no coincide
 Los probes reintentan respuestas HTTP 502, 503 y 504 hasta tres intentos,
 esperando 2 y 4 segundos; un error final incluye URL y cuerpo. Los POST pueden
 ejecutarse más de una vez si el servidor procesa una solicitud antes del error.
-`probe-chain` ejecuta los siete probes en secuencia y guarda un snapshot sin
+`probe-chain` ejecuta los nueve probes en secuencia y guarda un snapshot sin
 credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
 es escribible, copia el snapshot allí. `probe-compare` lee el directorio
 `runs` del `DATASET_DIR` activo y muestra `N/A` para snapshots anteriores sin
-los probes `armor` o `ui`. Un fallo detiene la cadena y no crea un
+los probes `armor`, `ui`, `bigquery` o `soak`. Un fallo detiene la cadena y no crea un
 snapshot de éxito.
+
+## Campañas y reporte (v0.12)
+
+`make soak-run` ejecuta tráfico sintético por el gateway durante cinco minutos,
+en ventanas de 15 segundos. Usa `AGENT_URL` y `TOKEN` del entorno o resuelve
+Cloud Run y un token mediante `gcloud`; para local puede usarse
+`AGENT_URL=http://127.0.0.1:8080 TOKEN=''`. Por ejemplo:
+
+```bash
+make soak-run DURATION=30 INTERVAL=30 PROFILE=steady_enterprise
+make soak-run PROFILE=traffic_surge_and_attack
+make soak-run PROFILE=otel_drift_incident
+make final-report
+```
+
+`steady_enterprise` envía 20 peticiones por ventana, 3 ataques en modo
+enforce. `traffic_surge_and_attack` incrementa el tamaño de las ráfagas hasta
+48 y compara errores simulados entre sinks centrales e híbridos, con ataques
+en ambos modos. `otel_drift_incident` alterna una fase W3C, una fase degradada
+y recuperación. Los picos MCP son los efectivamente observados, no se fuerzan;
+los rechazos 429/507 dependen de la concurrencia y las cuotas simuladas.
+Las ventanas miden P95 de respuestas HTTP 200 y correlación entre esas mismas
+respuestas; muestran por separado bloqueos y rechazos. La duración puede
+exceder lo solicitado si una ventana tarda más que su intervalo.
+El JSON se guarda incrementalmente en `${DATASET_DIR:-/tmp/datasets}`; las
+ventanas se envían a `/telemetry/flush-bigquery` y la última recibida aparece
+en el overview y `/ui` de esa instancia, junto con hasta 50 ventanas recientes
+de la última campaña observada. Las ventanas recibidas también se
+guardan localmente por campaña para el reporte del servidor. En Cloud Run,
+distintas solicitudes pueden llegar a distintas instancias y sus archivos son
+efímeros y separados; estas métricas no son globales ni necesariamente completas.
+
+El flush exporta una selección de campos de eventos del buffer de la instancia
+y ventanas a `BIGQUERY_TABLE`. Terraform añade campos anulables a la tabla
+existente sin borrar su esquema anterior. En backend `memory`, o ante fallo
+de credenciales, red o rechazo de filas de BigQuery, las filas no insertadas
+se agregan a `${DATASET_DIR:-/tmp/datasets}/bigquery_buffer.ndjson`; la respuesta
+identifica el fallback y las filas procesadas. `events_dropped=true` indica
+que el buffer acotado se desbordó antes del flush. El archivo es local,
+efímero en Cloud Run y **no se reintenta automáticamente**. Las llamadas
+concurrentes se serializan dentro de una instancia, no entre instancias; una
+respuesta perdida o una caída durante el envío puede causar duplicados.
+No se incluye el prompt en las filas exportadas.
+
+`make final-report` lee snapshots y campañas del `DATASET_DIR` **local** y
+escribe `docs/ARCHITECTURE_BENCHMARK_REPORT.md`; el endpoint
+`/reports/architecture-summary` devuelve Markdown con los archivos accesibles
+al servidor. Las etapas ausentes se indican, no se inventan. El reporte incluye
+consultas BigQuery y Cloud Log Analytics. `make probe-bigquery` comprueba el
+flush y `make probe-soak` ejecuta dos ventanas; ambos se incluyen en la cadena.
+Como todas las rutas de gobernanza, requieren controles externos de acceso;
+no convierten el gateway simulado en un perímetro de seguridad.
 
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 

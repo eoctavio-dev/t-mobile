@@ -5,6 +5,7 @@ import logging
 import re
 import threading
 from collections import deque
+from datetime import UTC, datetime
 
 import google.auth
 from google.auth.exceptions import GoogleAuthError
@@ -21,7 +22,9 @@ event_logger.propagate = False
 if not event_logger.handlers:
     event_logger.addHandler(logging_gcp.build_handler())
 _events: deque[dict[str, object]] = deque(maxlen=1000)
+_export_events: deque[dict[str, object]] = deque(maxlen=1000)
 _lock = threading.Lock()
+_sequence = 0
 _teams = frozenset(profile.team_id for profile in AGENTS.values())
 _sensitive_keys = {
     "authorization",
@@ -48,9 +51,31 @@ class CloudLoggingUnavailable(GovernanceUnavailable):
 
 
 def capture(record: dict[str, object]) -> None:
+    global _sequence
     if isinstance(record.get("team_id"), str):
         with _lock:
+            _sequence += 1
             _events.append(record.copy())
+            _export_events.append(
+                {
+                    **record,
+                    "_export_sequence": _sequence,
+                    "_recorded_at": datetime.now(UTC).isoformat(),
+                }
+            )
+
+
+def export_events(after: int) -> tuple[list[dict[str, object]], bool]:
+    with _lock:
+        events = [
+            event.copy()
+            for event in _export_events
+            if event["_export_sequence"] > after
+        ]
+        dropped = bool(
+            _export_events and _export_events[0]["_export_sequence"] > after + 1
+        )
+    return events, dropped
 
 
 def emit_health() -> None:

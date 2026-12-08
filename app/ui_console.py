@@ -46,7 +46,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto;b
 <form id="playground" class="stack"><div class="two"><label>Mode<select id="mode"><option value="enforce">Enforce</option><option value="audit_only">Audit only</option></select></label><label>Preset<select id="preset"><option value="legitimate">Legitimate query</option><option value="injection">Prompt injection</option><option value="credential">Credential exfiltration</option></select></label></div>
 <label>Prompt<textarea id="prompt">invoice</textarea></label><button type="submit">Run gateway request</button></form><p class="hint">Only use synthetic data. Results may contain unmasked content in audit-only mode.</p><div class="status" id="playground-error" role="status"></div><pre id="playground-result">Awaiting a request.</pre></section>
 <section class="panel wide" id="strategy-panel"><div class="panel-head"><div><div class="eyebrow">04 / Strategy comparison</div><h2>Latest benchmark matrix</h2></div><span class="panel-num">INSTANCE</span></div>
-<p class="hint" id="benchmark-note">No benchmark on this instance yet.</p><div class="scroll"><table><thead><tr><th>Combination</th><th>Rank</th><th>Requests</th><th>Success</th><th>E2E correlation</th><th>P95</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div></section>
+<p class="hint" id="benchmark-note">No benchmark on this instance yet.</p><p class="hint" id="soak-note">No soak window on this instance yet.</p><pre id="soak-history">No soak history on this instance yet.</pre><div class="scroll"><table><thead><tr><th>Combination</th><th>Rank</th><th>Requests</th><th>Success</th><th>E2E correlation</th><th>P95</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div></section>
 </div></main>
 <script>
 "use strict";
@@ -76,6 +76,9 @@ function renderOverview(data) {
   const tbody = $("benchmark-rows"); tbody.replaceChildren();
   const benchmark = data.latest_benchmark;
   set("benchmark-note", benchmark ? `Completed: ${benchmark.completed_at} · this instance only` : "No benchmark on this instance yet.");
+  const soak = data.latest_soak_window;
+  set("soak-note", soak ? `Soak ${soak.profile} · window ${soak.window_index} · p95 ${soak.p95_ms ?? "—"} ms · correlation ${fmt(soak.correlation_rate_pct)} · blocked ${soak.blocked} · 429 ${soak.errors_429} · 507 ${soak.errors_507} · this instance only` : "No soak window on this instance yet.");
+  set("soak-history", data.soak_windows?.length ? JSON.stringify(data.soak_windows, null, 2) : "No soak history on this instance yet.");
   for (const row of benchmark?.ranking || []) {
     const tr = document.createElement("tr");
     for (const value of [row.combination_id,row.rank,row.requests,fmt(row.success_rate_pct),fmt(row.e2e_correlation_pct),`${row.p95_ms} ms`]) {
