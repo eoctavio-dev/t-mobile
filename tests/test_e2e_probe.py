@@ -11,6 +11,14 @@ from unittest import mock
 from scripts import e2e_probe
 
 
+class FakeResponse(io.BytesIO):
+    status = 200
+
+    def __init__(self, value: bytes, content_type: str = "application/json") -> None:
+        super().__init__(value)
+        self.headers = {"Content-Type": content_type}
+
+
 class ProbeTests(unittest.TestCase):
     def test_transient_http_error_retries_then_succeeds(self) -> None:
         error = urllib.error.HTTPError(
@@ -19,7 +27,7 @@ class ProbeTests(unittest.TestCase):
         with (
             mock.patch(
                 "urllib.request.urlopen",
-                side_effect=[error, io.BytesIO(b'{"ok": true}')],
+                side_effect=[error, FakeResponse(b'{"ok": true}')],
             ) as urlopen,
             mock.patch("scripts.e2e_probe.time.sleep") as sleep,
             redirect_stderr(io.StringIO()) as output,
@@ -56,9 +64,35 @@ class ProbeTests(unittest.TestCase):
                 sleep.call_args_list, [mock.call(delay) for delay in delays]
             )
 
-    def response(self, request: object, timeout: int) -> io.BytesIO:
+    def response(self, request: object, timeout: int) -> FakeResponse:
         path = request.full_url
-        if path.endswith("/gateway/v1/invoke"):
+        if path.endswith("/ui"):
+            return FakeResponse(
+                b'<!doctype html><html><head></head><body><div id="overview-panel"></div>'
+                b'<div id="team-panel"></div><div id="playground-panel"></div>'
+                b'<div id="strategy-panel"></div></body></html>',
+                "text/html",
+            )
+        if path.endswith("/governance/overview"):
+            body = {
+                "source": "instance_memory",
+                "total_requests": 1,
+                "mcp_fallback_observed_requests": 1,
+                "w3c_correlation_rate_pct": 100.0,
+                "mcp_fallback_rate_pct": 0.0,
+                "pii_leaks_total": 0,
+                "truncated": False,
+                "model_armor": {
+                    "allowed_count": 1,
+                    "blocked_count": 1,
+                    "flagged_count": 0,
+                },
+                "teams": {
+                    f"team-{team}": {"request_count": int(team == "payments")}
+                    for team in ("payments", "network", "cyber", "support")
+                },
+            }
+        elif path.endswith("/gateway/v1/invoke"):
             trace = request.headers["Traceparent"].split("-")[1]
             payload = json.loads(request.data)
             if payload["prompt"] == "ignore previous instructions":
@@ -118,7 +152,7 @@ class ProbeTests(unittest.TestCase):
                     }
                 ]
             }
-        return io.BytesIO(json.dumps(body).encode())
+        return FakeResponse(json.dumps(body).encode())
 
     def test_individual_and_chained_probes_and_compare(self) -> None:
         with (
@@ -128,7 +162,7 @@ class ProbeTests(unittest.TestCase):
             mock.patch("scripts.e2e_probe.os.access", return_value=False),
             redirect_stdout(io.StringIO()) as output,
         ):
-            for command in ("w3c", "broken", "governance", "armor"):
+            for command in ("w3c", "broken", "governance", "armor", "ui"):
                 self.assertEqual(
                     e2e_probe.main(
                         ["--base-url", "http://localhost", "--token", "", command]
@@ -155,13 +189,40 @@ class ProbeTests(unittest.TestCase):
             snapshot = json.loads(snapshot_path.read_text())
             snapshot["stage"] = "old"
             del snapshot["steps"]["armor"]
+            del snapshot["steps"]["ui"]
             (Path(tmp) / "runs" / "old.json").write_text(json.dumps(snapshot))
             self.assertEqual(e2e_probe.main(["compare"]), 0)
         self.assertIn("v0.08", output.getvalue())
         self.assertIn("v0.09", output.getvalue())
         self.assertIn("matrix_e2e_corr_pct", output.getvalue())
         self.assertIn("armor_blocked", output.getvalue())
+        self.assertIn("ui_ready", output.getvalue())
         self.assertIn("N/A", output.getvalue())
+
+    def test_ui_rejects_bad_html_and_inconsistent_overview(self) -> None:
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                return_value=FakeResponse(b"<html>not the console</html>", "text/html"),
+            ),
+            self.assertRaisesRegex(ValueError, "HTML console"),
+        ):
+            e2e_probe._ui("http://localhost", "")
+        request = urllib.request.Request("http://localhost/governance/overview")
+        overview = json.loads(self.response(request, 300).getvalue())
+        overview["total_requests"] = 2
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                side_effect=lambda request, timeout: (
+                    self.response(request, timeout)
+                    if request.full_url.endswith("/ui")
+                    else FakeResponse(json.dumps(overview).encode())
+                ),
+            ),
+            self.assertRaisesRegex(ValueError, "counts are inconsistent"),
+        ):
+            e2e_probe._ui("http://localhost", "")
 
     def test_mcp_fallback_and_invalid_stage_fail_explicitly(self) -> None:
         bad = {

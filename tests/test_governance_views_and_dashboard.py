@@ -235,6 +235,7 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
                 structured=False,
                 redactions=2,
                 tool_latencies=[("billing_lookup", 42.0)],
+                mcp_fallback=False,
             )
         health, request, tool = [json.loads(line.getMessage()) for line in logs.records]
         self.assertEqual(health["service_name"], "mock-mcp-server")

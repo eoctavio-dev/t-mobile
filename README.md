@@ -435,6 +435,33 @@ make demo-client DEMO_CLIENT_ARGS='--base-url http://127.0.0.1:8080 --token ""'
 Para Cloud Run, `TOKEN` debe ser un token de identidad aceptado para el
 servicio; no lo publiques ni lo guardes en archivos.
 
+## Consola ejecutiva (v0.11)
+
+Inicia el servicio con `make run` y abre `http://127.0.0.1:8080/ui`. La
+consola consulta `/governance/overview`, muestra equipos y trazas, permite
+probar el gateway y presenta la última matriz ejecutada en esa instancia.
+Se actualiza cada 10 segundos; una respuesta fallida se muestra como error.
+Para Cloud Run privado, la página y sus peticiones necesitan acceso autorizado
+(por ejemplo, un proxy autenticado). El campo opcional acepta un token de
+identidad para las peticiones posteriores, lo mantiene solo en la página y
+requiere HTTPS salvo en loopback. No resuelve por sí solo la autenticación
+necesaria para cargar inicialmente `/ui`.
+
+El overview usa el buffer local de hasta 1000 eventos: `total_requests` cuenta
+invocaciones de agente completadas, no bloqueos previos ni errores de admisión.
+Las tasas W3C y fallback usan solicitudes completadas en ese buffer; fallback
+solo incluye las que tienen el campo observado, cuyo denominador se publica.
+Una tasa sin denominador es `null`. Los conteos de Armor son **decisiones** de
+entrada/salida, no solicitudes; `pii_leaks_total` cuenta patrones en eventos
+del buffer, no demuestra ausencia de PII. Los estados de equipo indican datos
+ausentes, patrones detectados o no detectados, no cumplimiento certificado.
+`metrics_by_pattern` contiene métricas OTel acumuladas desde el reinicio y
+puede diferir de la ventana del buffer. El flag `truncated` indica que el
+buffer está lleno. Las métricas, eventos y última matriz pertenecen a la
+instancia que responde y se pierden al reiniciarse; una instancia distinta
+puede servir cada petición. La consola no añade autorización por equipo ni
+convierte los guardrails simulados en un perímetro obligatorio.
+
 Terraform añade métricas basadas en logs y el dashboard
 `T-Mobile AI Agent Governance & OTel Correlation`. El porcentaje usa eventos
 de solicitud completa correlacionados frente al total, con la misma limitación
@@ -457,6 +484,7 @@ make probe-w3c
 make probe-broken
 make probe-governance
 make probe-armor
+make probe-ui
 make probe-matrix
 make probe-scaling
 make probe-chain STAGE=v0.09
@@ -472,11 +500,11 @@ ingestión; falla si no hay entradas, están truncadas o los equipos no coincide
 Los probes reintentan respuestas HTTP 502, 503 y 504 hasta tres intentos,
 esperando 2 y 4 segundos; un error final incluye URL y cuerpo. Los POST pueden
 ejecutarse más de una vez si el servidor procesa una solicitud antes del error.
-`probe-chain` ejecuta los seis probes en secuencia y guarda un snapshot sin
+`probe-chain` ejecuta los siete probes en secuencia y guarda un snapshot sin
 credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
 es escribible, copia el snapshot allí. `probe-compare` lee el directorio
 `runs` del `DATASET_DIR` activo y muestra `N/A` para snapshots anteriores sin
-el probe `armor`. Un fallo detiene la cadena y no crea un
+los probes `armor` o `ui`. Un fallo detiene la cadena y no crea un
 snapshot de éxito.
 
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
