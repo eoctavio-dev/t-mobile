@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -301,8 +302,181 @@ class SinkAndReportTests(unittest.TestCase):
             report = architecture_report.generate(Path(tmp))
             self.assertIn("No snapshots available", report)
             self.assertIn("No soak campaign available", report)
+            self.assertIn("No campaign windows available", report)
+            self.assertIn("No live validation", report)
+            self.assertIn("not managed Google Cloud Model Armor", report)
             with (
                 mock.patch.dict(os.environ, {"BIGQUERY_TABLE": "invalid"}),
                 self.assertRaises(ValueError),
             ):
                 architecture_report.generate(Path(tmp))
+
+    def test_report_trends_flushes_and_ignores_newer_server_copy(self) -> None:
+        windows = [
+            {
+                "window_index": index,
+                "requests": 5,
+                "blocked": blocked,
+                "p95_ms": latency,
+                "correlation_rate_pct": rate,
+                "errors_429": 0,
+                "errors_507": 0,
+                **({"flush": flush} if flush is not None else {}),
+            }
+            for index, latency, rate, blocked, flush in (
+                (
+                    0,
+                    30,
+                    100,
+                    1,
+                    {
+                        "status": "inserted",
+                        "rows_processed": 6,
+                        "rows_buffered": 0,
+                        "events_dropped": False,
+                    },
+                ),
+                (
+                    1,
+                    120,
+                    40,
+                    2,
+                    {
+                        "status": "buffered_fallback",
+                        "rows_processed": 5,
+                        "rows_buffered": 3,
+                        "events_dropped": True,
+                    },
+                ),
+                (2, 50, 90, 0, None),
+            )
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            runner = directory / "soak_otel_drift_incident_20261208.json"
+            runner.write_text(
+                json.dumps(
+                    {
+                        "profile": "otel_drift_incident",
+                        "started_at": "now",
+                        "windows": windows,
+                    }
+                )
+            )
+            server = directory / "soak_otel_drift_incident_server_abc.json"
+            server.write_text(
+                json.dumps(
+                    {"profile": "server-copy", "started_at": "later", "windows": []}
+                )
+            )
+            os.utime(runner, (1, 1))
+            report = architecture_report.generate(directory)
+        self.assertIn("Trend Analysis & Soak Campaign Findings", report)
+        self.assertIn(
+            "Production Readiness Checklist (Sandbox vs. Enterprise GCP)", report
+        )
+        self.assertIn("Peak P95: 120 ms (window 1)", report)
+        self.assertIn("3/15 requests (20.00%", report)
+        self.assertIn("baseline 100.00%; minimum 40.00% at window 1", report)
+        self.assertIn(
+            "rose to 90.00% at window 2; pre-drop level restoration not observed",
+            report,
+        )
+        self.assertIn("| 1 | buffered_fallback | 5 | 3 | True |", report)
+        self.assertIn("| 2 | unknown | unknown | unknown | unknown |", report)
+        self.assertNotIn("server-copy", report)
+
+    def test_report_trend_missing_data_and_recovery(self) -> None:
+        def window(index: int, rate: float | None) -> dict[str, object]:
+            return {
+                "window_index": index,
+                "requests": 0,
+                "blocked": 0,
+                "p95_ms": None,
+                "correlation_rate_pct": rate,
+            }
+
+        missing = "\n".join(architecture_report._findings([window(0, None)]))
+        self.assertIn("Peak P95: unavailable", missing)
+        self.assertIn("blocking rate: unavailable", missing)
+        self.assertIn("W3C correlation: unavailable", missing)
+        self.assertIn("BigQuery flush status and rows processed: unavailable", missing)
+        recovered = "\n".join(
+            architecture_report._findings(
+                [window(0, 100), window(1, 0), window(2, 100)]
+            )
+        )
+        self.assertIn("pre-drop level restoration observed", recovered)
+        no_recovery = "\n".join(
+            architecture_report._findings([window(0, 100), window(1, 0)])
+        )
+        self.assertIn("No correlation recovery observed", no_recovery)
+        steady = "\n".join(architecture_report._findings([window(0, 100)]))
+        self.assertIn("No correlation drop", steady)
+        initially_low = "\n".join(
+            architecture_report._findings(
+                [window(0, 0), window(1, 100), window(2, 0), window(3, 100)]
+            )
+        )
+        self.assertIn(
+            "dropped from 100.00% at window 1 to 0.00% at window 2", initially_low
+        )
+        self.assertIn("pre-drop level restoration observed", initially_low)
+        invalid = window(0, 101)
+        with self.assertRaisesRegex(ValueError, "correlation_rate_pct"):
+            architecture_report._findings([invalid])
+        invalid = {**window(0, 100), "blocked": 1}
+        with self.assertRaisesRegex(ValueError, "exceeds requests"):
+            architecture_report._findings([invalid])
+
+    def test_closeout_order_and_stop_on_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            fake = directory / "make-stub"
+            fake.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n'
+                'if [ "$1" = "$FAIL_AT" ]; then exit 7; fi\n'
+            )
+            fake.chmod(0o755)
+            calls = directory / "calls"
+            env = {**os.environ, "CALLS": str(calls), "FAIL_AT": ""}
+            command = [
+                "make",
+                "closeout",
+                f"MAKE={fake}",
+                "PROFILE=ignored",
+                "STAGE=ignored",
+            ]
+            root = Path(__file__).resolve().parents[1]
+            result = subprocess.run(
+                command,
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected = [
+                "verify",
+                "demo-client",
+                "soak-run DURATION=2 INTERVAL=15 PROFILE=otel_drift_incident",
+                "probe-chain STAGE=v0.12.01",
+                "probe-compare",
+                "final-report",
+            ]
+            self.assertEqual(calls.read_text().splitlines(), expected)
+            calls.unlink()
+            env["FAIL_AT"] = "soak-run"
+            result = subprocess.run(
+                command,
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(calls.read_text().splitlines(), expected[:3])
