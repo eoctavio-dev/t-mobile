@@ -13,6 +13,36 @@ x-google-backend:
   address: "${cloud_run_url}"
   path_translation: APPEND_PATH_TO_ADDRESS
 paths:
+  /ui:
+    get:
+      operationId: ui
+      summary: Executive governance console.
+      produces:
+        - text/html
+      responses:
+        "200":
+          description: Console.
+  /governance/overview:
+    get:
+      operationId: governanceOverview
+      summary: Instance governance overview.
+      responses:
+        "200":
+          description: Governance overview.
+  /governance/team-view/{team_id}:
+    get:
+      operationId: governanceTeamView
+      summary: Team governance events.
+      parameters:
+        - name: team_id
+          in: path
+          required: true
+          type: string
+      responses:
+        "200":
+          description: Team governance view.
+        "404":
+          description: Unknown team.
   /health:
     get:
       operationId: health

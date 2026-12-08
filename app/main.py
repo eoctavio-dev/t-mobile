@@ -4,9 +4,10 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.context import Context
@@ -22,6 +23,7 @@ from app import (
     model_armor,
     strategies,
     telemetry,
+    ui_console,
 )
 from app.agent_engine import DeterministicModelAdapter
 from app.agents import AGENTS
@@ -76,6 +78,19 @@ def metrics_summary() -> dict[str, dict[str, object]]:
     return metrics.summary()
 
 
+@app.get("/ui", response_class=HTMLResponse)
+def ui() -> HTMLResponse:
+    return HTMLResponse(ui_console.HTML, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/governance/overview")
+def governance_overview() -> dict[str, object]:
+    return {
+        **governance_views.overview(),
+        "latest_benchmark": getattr(app.state, "latest_benchmark", None),
+    }
+
+
 @app.get("/governance/team-view/{team_id}")
 def governance_team_view(team_id: str) -> dict[str, object]:
     try:
@@ -90,10 +105,15 @@ def governance_team_view(team_id: str) -> dict[str, object]:
 async def benchmark_matrix(
     config: benchmark_runner.MatrixConfig | None = None,
 ) -> dict[str, object]:
-    return await benchmark_runner.run_matrix(
+    result = await benchmark_runner.run_matrix(
         app,
         config or benchmark_runner.MatrixConfig(),
     )
+    app.state.latest_benchmark = {
+        "completed_at": datetime.now(UTC).isoformat(),
+        "ranking": result["ranking"],
+    }
+    return result
 
 
 @app.post("/benchmark/scaling")
@@ -355,6 +375,7 @@ async def _execute(
         structured=structured,
         redactions=dlp.count_pii(request.prompt),
         tool_latencies=[(tool.tool, tool.latency_ms) for tool in tools_executed],
+        mcp_fallback=any(tool.mcp_fallback for tool in tools_executed),
     )
 
     return AgentResponse(

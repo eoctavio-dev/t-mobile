@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy demo-client probe-w3c probe-broken probe-governance probe-armor probe-matrix probe-scaling probe-chain probe-compare
+.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy demo-client probe-w3c probe-broken probe-governance probe-armor probe-ui probe-matrix probe-scaling probe-chain probe-compare
 
 IMAGE ?= agent-observability-lab:local
 STAGE ?= v0.09
@@ -45,7 +45,7 @@ benchmark-scaling:
 demo-client:
 	$(PYTHON) scripts/external_client.py $(DEMO_CLIENT_ARGS)
 
-probe-w3c probe-broken probe-governance probe-armor probe-matrix probe-scaling probe-compare:
+probe-w3c probe-broken probe-governance probe-armor probe-ui probe-matrix probe-scaling probe-compare:
 	$(PYTHON) scripts/e2e_probe.py $(patsubst probe-%,%,$@)
 
 probe-chain:

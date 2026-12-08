@@ -13,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -64,6 +65,34 @@ def _connection(args: argparse.Namespace) -> tuple[str, str]:
     return url.rstrip("/"), token
 
 
+def _fetch(request: urllib.request.Request, expected_status: int) -> tuple[bytes, str]:
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                if response.status != expected_status:
+                    raise ValueError(
+                        f"{request.full_url}: expected HTTP {expected_status}"
+                    )
+                return response.read(), response.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as error:
+            with error:
+                if error.code == expected_status:
+                    return error.read(), error.headers.get("Content-Type", "")
+                if error.code not in {502, 503, 504} or attempt == 2:
+                    body = error.read().decode("utf-8", errors="replace")
+                    raise ValueError(
+                        f"{request.full_url}: HTTP {error.code}: {body}"
+                    ) from error
+                delay = 2**attempt * 2
+                print(
+                    f"Retrying {request.full_url} after HTTP {error.code} "
+                    f"in {delay}s (attempt {attempt + 2}/3)",
+                    file=sys.stderr,
+                )
+            time.sleep(delay)
+    raise RuntimeError("HTTP retry loop exited unexpectedly")
+
+
 def _request(
     url: str,
     token: str,
@@ -81,32 +110,8 @@ def _request(
         data = json.dumps(payload).encode()
         request_headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url + path, data=data, headers=request_headers)
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(request, timeout=300) as response:
-                if expected_status != 200:
-                    raise ValueError(
-                        f"{request.full_url}: expected HTTP {expected_status}"
-                    )
-                result = json.load(response)
-            break
-        except urllib.error.HTTPError as error:
-            with error:
-                if error.code == expected_status:
-                    result = json.load(error)
-                    break
-                if error.code not in {502, 503, 504} or attempt == 2:
-                    body = error.read().decode("utf-8", errors="replace")
-                    raise ValueError(
-                        f"{request.full_url}: HTTP {error.code}: {body}"
-                    ) from error
-                delay = 2**attempt * 2
-                print(
-                    f"Retrying {request.full_url} after HTTP {error.code} "
-                    f"in {delay}s (attempt {attempt + 2}/3)",
-                    file=sys.stderr,
-                )
-            time.sleep(delay)
+    body, _ = _fetch(request, expected_status)
+    result = json.loads(body)
     if not isinstance(result, dict):
         raise TypeError("Expected a JSON object")
     return result
@@ -247,6 +252,85 @@ def _armor(url: str, token: str) -> dict[str, object]:
     return {"blocked": True, "correlated": True}
 
 
+class _ConsoleHTMLParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.doctype = False
+        self.tags: set[str] = set()
+        self.endtags: set[str] = set()
+        self.ids: set[str] = set()
+
+    def handle_decl(self, decl: str) -> None:
+        self.doctype = decl.lower() == "doctype html"
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.add(tag)
+        self.ids.update(value for key, value in attrs if key == "id" and value)
+
+    def handle_endtag(self, tag: str) -> None:
+        self.endtags.add(tag)
+
+
+def _ui(url: str, token: str) -> dict[str, object]:
+    headers = {"Accept": "text/html"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    body, content_type = _fetch(
+        urllib.request.Request(url + "/ui", headers=headers), 200
+    )
+    parser = _ConsoleHTMLParser()
+    parser.feed(body.decode("utf-8"))
+    if (
+        content_type.split(";", 1)[0].strip().lower() != "text/html"
+        or not parser.doctype
+        or not {"html", "head", "body"} <= parser.tags
+        or not {"html", "head", "body"} <= parser.endtags
+        or not {"overview-panel", "team-panel", "playground-panel", "strategy-panel"}
+        <= parser.ids
+    ):
+        raise ValueError("UI response is not the expected HTML console")
+    overview = _request(url, token, "/governance/overview")
+    total = overview["total_requests"]
+    teams = overview["teams"]
+    armor = overview["model_armor"]
+    fallback_observed = overview["mcp_fallback_observed_requests"]
+    leaks = overview["pii_leaks_total"]
+    if (
+        not isinstance(total, int)
+        or isinstance(total, bool)
+        or total < 0
+        or overview["source"] != "instance_memory"
+        or not isinstance(teams, dict)
+        or set(teams) != {"team-payments", "team-network", "team-cyber", "team-support"}
+        or sum(team["request_count"] for team in teams.values()) != total
+        or not isinstance(fallback_observed, int)
+        or isinstance(fallback_observed, bool)
+        or not 0 <= fallback_observed <= total
+        or not isinstance(leaks, int)
+        or isinstance(leaks, bool)
+        or leaks < 0
+        or not isinstance(overview["truncated"], bool)
+        or any(
+            not isinstance(armor[key], int) or armor[key] < 0
+            for key in ("allowed_count", "blocked_count", "flagged_count")
+        )
+    ):
+        raise ValueError("Overview counts are inconsistent")
+    for key in ("w3c_correlation_rate_pct", "mcp_fallback_rate_pct"):
+        rate = overview[key]
+        if rate is not None and (
+            isinstance(rate, bool)
+            or not isinstance(rate, (int, float))
+            or not 0 <= rate <= 100
+        ):
+            raise ValueError(f"Invalid overview rate: {key}")
+    if (overview["w3c_correlation_rate_pct"] is None) != (total == 0) or (
+        overview["mcp_fallback_rate_pct"] is None
+    ) != (fallback_observed == 0):
+        raise ValueError("Overview rates do not match their denominators")
+    return {"ready": True}
+
+
 def _run_step(name: str, url: str, token: str) -> dict[str, object]:
     if name == "w3c":
         return _invoke(url, token, "w3c_full_otel", True)
@@ -260,6 +344,8 @@ def _run_step(name: str, url: str, token: str) -> dict[str, object]:
         return _scaling(url, token)
     if name == "armor":
         return _armor(url, token)
+    if name == "ui":
+        return _ui(url, token)
     raise ValueError(f"Unknown probe: {name}")
 
 
@@ -272,7 +358,7 @@ def _chain(stage: str, url: str, token: str) -> dict[str, object]:
         raise ValueError("Invalid stage name")
     steps = {}
     durations = {}
-    for name in ("w3c", "broken", "governance", "armor", "matrix", "scaling"):
+    for name in ("w3c", "broken", "governance", "armor", "matrix", "scaling", "ui"):
         started = time.monotonic()
         steps[name] = _run_step(name, url, token)
         durations[name] = round(time.monotonic() - started, 3)
@@ -306,6 +392,7 @@ def _compare() -> str:
         "w3c_correlated",
         "mcp_fallback",
         "armor_blocked",
+        "ui_ready",
         "matrix_top_combo",
         "matrix_e2e_corr_pct",
         "matrix_p95_ms",
@@ -323,6 +410,7 @@ def _compare() -> str:
                 steps["w3c"]["correlated"],
                 steps["w3c"]["mcp_fallback"],
                 steps.get("armor", {}).get("blocked", "N/A"),
+                steps.get("ui", {}).get("ready", "N/A"),
                 steps["matrix"]["top_combo"],
                 steps["matrix"]["e2e_corr_pct"],
                 steps["matrix"]["p95_ms"],
@@ -356,6 +444,7 @@ def main(argv: list[str] | None = None) -> int:
         "broken",
         "governance",
         "armor",
+        "ui",
         "matrix",
         "scaling",
         "compare",

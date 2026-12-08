@@ -11,7 +11,7 @@ from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import AuthorizedSession
 from requests import RequestException
 
-from app import dlp, logging_gcp, settings
+from app import dlp, logging_gcp, metrics, settings
 from app.agents import AGENTS
 
 logger = logging.getLogger("agent-observability-lab.governance")
@@ -77,6 +77,7 @@ def emit_request(
     structured: bool,
     redactions: int,
     tool_latencies: list[tuple[str, float]],
+    mcp_fallback: bool,
 ) -> None:
     record = dlp.build_log_record(
         severity="INFO",
@@ -96,6 +97,7 @@ def emit_request(
         event_type="governance_request",
         correlated=correlated and structured,
         dlp_redactions=redactions,
+        mcp_fallback=mcp_fallback,
     )
     capture(record)
     if settings.telemetry_backend() == "gcp":
@@ -209,6 +211,75 @@ def _count_unmasked(value: object) -> int:
             if not _is_trace_value(key, item)
         )
     return 0
+
+
+def overview() -> dict[str, object]:
+    with _lock:
+        records = [event.copy() for event in _events]
+        truncated = len(_events) == _events.maxlen
+    requests = [r for r in records if r.get("event_type") == "governance_request"]
+    decisions = [r for r in records if r.get("event_type") == "model_armor_decision"]
+    observed_fallback = [r for r in requests if isinstance(r.get("mcp_fallback"), bool)]
+    triggered: dict[str, int] = {}
+    for event in decisions:
+        rule = event.get("rule_triggered")
+        if isinstance(rule, str) and rule:
+            safe_rule = str(_sanitize(rule))
+            triggered[safe_rule] = triggered.get(safe_rule, 0) + 1
+
+    teams = {}
+    for team in sorted(_teams):
+        events = [r for r in records if r.get("team_id") == team]
+        team_requests = [r for r in requests if r.get("team_id") == team]
+        leaks = sum(_count_unmasked(r) for r in events)
+        teams[team] = {
+            "event_count": len(events),
+            "request_count": len(team_requests),
+            "w3c_correlation_rate_pct": _rate(
+                sum(r.get("correlated") is True for r in team_requests),
+                len(team_requests),
+            ),
+            "pii_leaks": leaks,
+            "compliance": (
+                "LEAK_DETECTED"
+                if leaks
+                else "NO_DETECTED_LEAKS"
+                if events
+                else "NO_DATA"
+            ),
+        }
+    return {
+        "source": "instance_memory",
+        "truncated": truncated,
+        "total_requests": len(requests),
+        "w3c_correlation_rate_pct": _rate(
+            sum(r.get("correlated") is True for r in requests), len(requests)
+        ),
+        "pii_leaks_total": sum(_count_unmasked(r) for r in records),
+        "mcp_fallback_rate_pct": _rate(
+            sum(r["mcp_fallback"] is True for r in observed_fallback),
+            len(observed_fallback),
+        ),
+        "mcp_fallback_observed_requests": len(observed_fallback),
+        "model_armor": {
+            "allowed_count": sum(r.get("verdict") == "ALLOWED" for r in decisions),
+            "blocked_count": sum(r.get("verdict") == "BLOCKED" for r in decisions),
+            "flagged_count": sum(r.get("verdict") == "FLAGGED" for r in decisions),
+            "top_triggered_rules": [
+                {"rule": rule, "count": count}
+                for rule, count in sorted(
+                    triggered.items(), key=lambda item: (-item[1], item[0])
+                )[:10]
+            ],
+            "recent_events": [_sanitize(r) for r in reversed(decisions[-10:])],
+        },
+        "teams": teams,
+        "metrics_by_pattern": metrics.summary(),
+    }
+
+
+def _rate(part: int, total: int) -> float | None:
+    return round(100 * part / total, 2) if total else None
 
 
 def team_view(team_id: str) -> dict[str, object]:
