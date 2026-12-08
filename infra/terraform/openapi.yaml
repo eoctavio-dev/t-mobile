@@ -34,6 +34,21 @@ paths:
       responses:
         "200":
           description: Summary.
+  /gateway/v1/invoke:
+    post:
+      operationId: gatewayInvoke
+      summary: Invoke an agent with simulated guardrails.
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            type: object
+      responses:
+        "200":
+          description: Agent response.
+        "403":
+          description: Blocked by guardrails.
   /agentes/{agent_id}/invoke:
     post:
       operationId: invokeAgent

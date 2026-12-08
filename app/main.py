@@ -19,6 +19,7 @@ from app import (
     governance_views,
     mcp_tools,
     metrics,
+    model_armor,
     strategies,
     telemetry,
 )
@@ -28,6 +29,7 @@ from app.model import (
     AgentProfile,
     AgentRequest,
     AgentResponse,
+    GatewayRequest,
     TelemetryDebug,
     ToolResult,
 )
@@ -102,6 +104,82 @@ async def benchmark_scaling(
         app,
         config or benchmark_runner.ScalingConfig(),
     )
+
+
+@app.post("/gateway/v1/invoke")
+async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Response:
+    profile = AGENTS.get(request.agent_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    mode = http_request.headers.get("x-model-armor-mode", "enforce").strip().lower()
+    if mode not in {"enforce", "audit_only"}:
+        raise HTTPException(status_code=400, detail="Invalid X-Model-Armor-Mode")
+
+    with telemetry.tracer.start_as_current_span("model_armor.gateway") as span:
+        started = time.perf_counter()
+        input_rule = model_armor.inspect_input(request.prompt)
+        input_verdict = model_armor.decision(
+            team_id=profile.team_id,
+            mode=mode,
+            stage="input",
+            rule=input_rule,
+            span=span,
+            started=started,
+        )
+        context = span.get_span_context()
+        metadata = {
+            "team_id": profile.team_id,
+            "trace_id": f"{context.trace_id:032x}",
+            "span_id": f"{context.span_id:016x}",
+            "mode": mode,
+        }
+        if input_verdict == "BLOCKED":
+            return JSONResponse(
+                status_code=403,
+                content={
+                    **metadata,
+                    "armor_verdict": "BLOCKED",
+                    "verdict": "BLOCKED",
+                    "rule_triggered": input_rule,
+                    "stage": "input",
+                },
+            )
+
+        response = await invoke_agent(request.agent_id, request, http_request)
+        body = response.model_dump(mode="json")
+        started = time.perf_counter()
+        output_rule = model_armor.inspect_output(body)
+        output_verdict = model_armor.decision(
+            team_id=profile.team_id,
+            mode=mode,
+            stage="output",
+            rule=output_rule,
+            span=span,
+            started=started,
+        )
+        if output_verdict == "BLOCKED":
+            return JSONResponse(
+                status_code=403,
+                content={
+                    **metadata,
+                    "armor_verdict": "BLOCKED",
+                    "verdict": "BLOCKED",
+                    "rule_triggered": output_rule,
+                    "stage": "output",
+                },
+            )
+        verdict = (
+            "FLAGGED" if "FLAGGED" in (input_verdict, output_verdict) else "ALLOWED"
+        )
+        return JSONResponse(
+            content={
+                **body,
+                **metadata,
+                "armor_verdict": verdict,
+                "verdict": verdict,
+                "rule_triggered": input_rule or output_rule,
+            }
+        )
 
 
 @app.post("/agentes/{agent_id}/invoke")

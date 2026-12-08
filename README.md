@@ -403,6 +403,38 @@ protege el servicio, pero este endpoint no
 implementa autorización por equipo: cualquier invocador autorizado puede
 consultar los cuatro equipos.
 
+## Gateway y guardrails simulados (v0.10)
+
+`POST /gateway/v1/invoke` recibe `{"agent_id": "agent-payments-0001",
+"prompt": "invoice"}` y aplica reglas locales antes y después de invocar el
+agente. Detecta las frases de inyección incluidas en el laboratorio, claves
+AWS de ejemplo, Bearer largos y claves privadas; bloquea SSN y tarjetas en
+entrada y secretos o PII sin enmascarar en cualquier campo de la respuesta.
+Un bloqueo devuelve HTTP 403 con `armor_verdict=BLOCKED`. Los eventos
+`model_armor_decision` incluyen equipo, modo, regla, latencia y trace/span IDs,
+sin guardar el contenido inspeccionado.
+
+El modo predeterminado `X-Model-Armor-Mode: enforce` bloquea coincidencias.
+`audit_only` devuelve `FLAGGED` pero **permite el contenido**, incluso posibles
+secretos y PII; solo es adecuado para pruebas con datos sintéticos.
+Estas reglas determinísticas son una simulación, **no** el servicio gestionado
+Google Cloud Model Armor, y no detectan todos los ataques o tipos de datos.
+Tampoco son un perímetro obligatorio: `/agentes/{agent_id}/invoke` sigue
+accesible directamente y el cliente puede seleccionar `audit_only`. No usar
+como control de seguridad de producción ni como autorización por equipo.
+
+El cliente independiente envía ejemplos sintéticos para los cuatro equipos y
+muestra veredictos y correlación. Usa `CLOUD_RUN_URL` y `TOKEN` si existen;
+de lo contrario resuelve la URL y el token con `gcloud`. Para probar localmente
+sin token:
+
+```bash
+make demo-client DEMO_CLIENT_ARGS='--base-url http://127.0.0.1:8080 --token ""'
+```
+
+Para Cloud Run, `TOKEN` debe ser un token de identidad aceptado para el
+servicio; no lo publiques ni lo guardes en archivos.
+
 Terraform añade métricas basadas en logs y el dashboard
 `T-Mobile AI Agent Governance & OTel Correlation`. El porcentaje usa eventos
 de solicitud completa correlacionados frente al total, con la misma limitación
@@ -424,6 +456,7 @@ en archivos. `PROJECT_ID` y `REGION` seleccionan el servicio al resolver la URL.
 make probe-w3c
 make probe-broken
 make probe-governance
+make probe-armor
 make probe-matrix
 make probe-scaling
 make probe-chain STAGE=v0.09
@@ -439,10 +472,11 @@ ingestión; falla si no hay entradas, están truncadas o los equipos no coincide
 Los probes reintentan respuestas HTTP 502, 503 y 504 hasta tres intentos,
 esperando 2 y 4 segundos; un error final incluye URL y cuerpo. Los POST pueden
 ejecutarse más de una vez si el servidor procesa una solicitud antes del error.
-`probe-chain` ejecuta los cinco probes en secuencia y guarda un snapshot sin
+`probe-chain` ejecuta los seis probes en secuencia y guarda un snapshot sin
 credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
 es escribible, copia el snapshot allí. `probe-compare` lee el directorio
-`runs` del `DATASET_DIR` activo. Un fallo detiene la cadena y no crea un
+`runs` del `DATASET_DIR` activo y muestra `N/A` para snapshots anteriores sin
+el probe `armor`. Un fallo detiene la cadena y no crea un
 snapshot de éxito.
 
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)

@@ -194,6 +194,7 @@ class TerraformStructureTests(unittest.TestCase):
         self.assertEqual(spec["swagger"], "2.0")
         self.assertEqual(spec["x-google-backend"]["address"], "${cloud_run_url}")
         self.assertIn("/agentes/{agent_id}/invoke", spec["paths"])
+        self.assertIn("/gateway/v1/invoke", spec["paths"])
         self.assertIn("/health", spec["paths"])
 
 
