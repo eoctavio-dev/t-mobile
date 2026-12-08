@@ -386,11 +386,17 @@ resultado de cero no demuestra ausencia de toda PII.
 
 `GET /governance/team-view/{team_id}` admite `team-payments`, `team-network`,
 `team-cyber` y `team-support`. Con `TELEMETRY_BACKEND=memory` inspecciona los
-últimos 1000 eventos estructurados de la instancia; con `gcp` consulta hasta
-1000 entradas de `_Default/_AllLogs` en `global` mediante Cloud Logging. La
+últimos 5000 eventos estructurados compartidos por todos los equipos de la
+instancia; con `gcp` consulta hasta 5000 entradas de `_Default/_AllLogs` en
+`global` mediante Cloud Logging. El parámetro opcional `limit` acepta valores
+entre 1 y 5000 y selecciona las entradas más recientes del equipo. En memoria
+se devuelven en orden de captura; Cloud Logging usa orden descendente. La
 cuenta de ejecución necesita permisos de lectura de la vista. Se devuelve
 `source` y `truncated`; los conteos y porcentajes representan únicamente las
-entradas devueltas, no un total histórico. La correlación cuenta eventos cuya
+entradas devueltas, no un total histórico. En memoria `truncated` indica que el
+límite omitió entradas o que algún evento del equipo fue expulsado del buffer
+compartido desde el inicio del proceso, incluso si otros equipos causaron esa
+expulsión. En Cloud Logging indica que hay entradas o páginas adicionales. La correlación cuenta eventos cuya
 traza coincide con un evento de solicitud completa correlacionada; trazas
 incompletas o logs sin `team_id` no pueden contabilizarse. Las entradas se
 sanitizan antes de devolverlas. Si falla la consulta a Cloud Logging, se emite
@@ -447,7 +453,7 @@ identidad para las peticiones posteriores, lo mantiene solo en la página y
 requiere HTTPS salvo en loopback. No resuelve por sí solo la autenticación
 necesaria para cargar inicialmente `/ui`.
 
-El overview usa el buffer local de hasta 1000 eventos: `total_requests` cuenta
+El overview usa el buffer local de hasta 5000 eventos: `total_requests` cuenta
 invocaciones de agente completadas, no bloqueos previos ni errores de admisión.
 Las tasas W3C y fallback usan solicitudes completadas en ese buffer; fallback
 solo incluye las que tienen el campo observado, cuyo denominador se publica.
@@ -456,8 +462,8 @@ entrada/salida, no solicitudes; `pii_leaks_total` cuenta patrones en eventos
 del buffer, no demuestra ausencia de PII. Los estados de equipo indican datos
 ausentes, patrones detectados o no detectados, no cumplimiento certificado.
 `metrics_by_pattern` contiene métricas OTel acumuladas desde el reinicio y
-puede diferir de la ventana del buffer. El flag `truncated` indica que el
-buffer está lleno. Las métricas, eventos y última matriz pertenecen a la
+puede diferir de la ventana del buffer. El flag `truncated` indica que ya se
+expulsó algún evento, no simplemente que el buffer está lleno. Las métricas, eventos y última matriz pertenecen a la
 instancia que responde y se pierden al reiniciarse; una instancia distinta
 puede servir cada petición. La consola no añade autorización por equipo ni
 convierte los guardrails simulados en un perímetro obligatorio.
@@ -474,8 +480,9 @@ ingestión o permisos. Crear métricas y dashboards requiere los permisos
 correspondientes, no concedidos por este Terraform.
 
 Los probes requieren un despliegue remoto MCP funcional; no consideran éxito un
-fallback ni el simulador local. Usan `AGENT_URL` y `TOKEN` si están definidos;
-en caso contrario llaman a `gcloud` para obtener URL y token. El token debe
+fallback ni el simulador local. La URL se elige con `--base-url`, `AGENT_URL`,
+`CLOUD_RUN_URL` o `gcloud`, en ese orden; el token usa `--token`, `TOKEN` o
+`gcloud`. El token debe
 tener audiencia aceptada y permiso de invocación. No lo publiques ni lo guardes
 en archivos. `PROJECT_ID` y `REGION` seleccionan el servicio al resolver la URL.
 
@@ -497,8 +504,10 @@ El argumento opcional `--token` existe para automatización, pero puede quedar
 visible en la lista de procesos; evita usarlo en máquinas compartidas.
 `probe-governance` genera tráfico para payments y cyber y espera brevemente la
 ingestión; falla si no hay entradas, están truncadas o los equipos no coinciden.
-Los probes reintentan respuestas HTTP 502, 503 y 504 hasta tres intentos,
-esperando 2 y 4 segundos; un error final incluye URL y cuerpo. Los POST pueden
+Los probes reintentan respuestas HTTP 502, 503 y 504 y errores transitorios de
+DNS o conexión hasta tres intentos, esperando 2 y 4 segundos; un error final
+incluye la URL y el detalle. Los errores DNS permanentes y de TLS no se
+reintentan. Los POST pueden
 ejecutarse más de una vez si el servidor procesa una solicitud antes del error.
 `probe-chain` ejecuta los nueve probes en secuencia y guarda un snapshot sin
 credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
@@ -559,10 +568,10 @@ flush y `make probe-soak` ejecuta dos ventanas; ambos se incluyen en la cadena.
 Como todas las rutas de gobernanza, requieren controles externos de acceso;
 no convierten el gateway simulado en un perímetro de seguridad.
 
-## Cierre operativo (v0.12.01)
+## Cierre operativo (v0.12.02)
 
 `make closeout` ejecuta en orden `verify`, `demo-client`, una campaña de dos
-minutos con perfil `otel_drift_incident`, `probe-chain STAGE=v0.12.01`,
+minutos con perfil `otel_drift_incident`, `probe-chain STAGE=v0.12.02`,
 `probe-compare` y `final-report`. Se detiene en el primer fallo. Genera tráfico
 real contra el servicio configurado, escribe snapshots y campañas en
 `DATASET_DIR`, puede insertar o almacenar filas de telemetría y sobrescribe el

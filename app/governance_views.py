@@ -21,11 +21,14 @@ event_logger.setLevel(logging.INFO)
 event_logger.propagate = False
 if not event_logger.handlers:
     event_logger.addHandler(logging_gcp.build_handler())
-_events: deque[dict[str, object]] = deque(maxlen=1000)
-_export_events: deque[dict[str, object]] = deque(maxlen=1000)
+EVENT_CAPACITY = 5000
+_events: deque[dict[str, object]] = deque(maxlen=EVENT_CAPACITY)
+_export_events: deque[dict[str, object]] = deque(maxlen=EVENT_CAPACITY)
 _lock = threading.Lock()
 _sequence = 0
 _teams = frozenset(profile.team_id for profile in AGENTS.values())
+_evicted_teams: set[str] = set()
+_ever_evicted = False
 _sensitive_keys = {
     "authorization",
     "x_mcp_auth_token",
@@ -51,10 +54,15 @@ class CloudLoggingUnavailable(GovernanceUnavailable):
 
 
 def capture(record: dict[str, object]) -> None:
-    global _sequence
+    global _sequence, _ever_evicted
     if isinstance(record.get("team_id"), str):
         with _lock:
             _sequence += 1
+            if len(_events) == EVENT_CAPACITY:
+                _ever_evicted = True
+                old_team = _events[0]["team_id"]
+                if isinstance(old_team, str) and old_team in _teams:
+                    _evicted_teams.add(old_team)
             _events.append(record.copy())
             _export_events.append(
                 {
@@ -144,7 +152,9 @@ def team_filter(team_id: str) -> str:
     return f'resource.type="cloud_run_revision" AND jsonPayload.team_id="{team_id}"'
 
 
-def _cloud_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
+def _cloud_events(
+    team_id: str, limit: int | None = None
+) -> tuple[list[dict[str, object]], bool]:
     project = settings.gcp_project_id()
     location = "global"
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", project):
@@ -154,49 +164,77 @@ def _cloud_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
             scopes=["https://www.googleapis.com/auth/logging.read"]
         )
         with AuthorizedSession(credentials) as session:
-            response = session.post(
-                "https://logging.googleapis.com/v2/entries:list",
-                json={
+            records: list[dict[str, object]] = []
+            seen_tokens: set[str] = set()
+            page_token: str | None = None
+            cap = limit if limit is not None else EVENT_CAPACITY
+            while True:
+                payload: dict[str, object] = {
                     "resourceNames": [
                         f"projects/{project}/locations/{location}/buckets/_Default/views/_AllLogs"
                     ],
                     "filter": team_filter(team_id),
                     "orderBy": "timestamp desc",
-                    "pageSize": 1000,
-                },
-                timeout=15,
-            )
-            response.raise_for_status()
-            body = response.json()
+                    "pageSize": min(1000, cap - len(records)),
+                }
+                if page_token:
+                    payload["pageToken"] = page_token
+                response = session.post(
+                    "https://logging.googleapis.com/v2/entries:list",
+                    json=payload,
+                    timeout=15,
+                )
+                response.raise_for_status()
+                body = response.json()
+                if not isinstance(body, dict) or not isinstance(
+                    body.get("entries", []), list
+                ):
+                    raise CloudLoggingUnavailable("Invalid Cloud Logging response")
+                for entry in body.get("entries", []):
+                    if not isinstance(entry, dict) or not isinstance(
+                        entry.get("jsonPayload"), dict
+                    ):
+                        continue
+                    record = entry["jsonPayload"]
+                    if record.get("team_id") != team_id:
+                        continue
+                    if len(records) == cap:
+                        return records, True
+                    record = record.copy()
+                    if isinstance(entry.get("trace"), str):
+                        record[dlp.TRACE_FIELD] = entry["trace"]
+                    if isinstance(entry.get("spanId"), str):
+                        record[dlp.SPAN_FIELD] = entry["spanId"]
+                    records.append(record)
+                next_token = body.get("nextPageToken")
+                if next_token is None or next_token == "":
+                    return records, False
+                if (
+                    not isinstance(next_token, str)
+                    or next_token in seen_tokens
+                    or len(seen_tokens) >= 100
+                ):
+                    raise CloudLoggingUnavailable("Invalid Cloud Logging pagination")
+                if len(records) == cap:
+                    return records, True
+                seen_tokens.add(next_token)
+                page_token = next_token
     except (GoogleAuthError, RequestException, ValueError) as error:
         raise CloudLoggingUnavailable(
             f"Cloud Logging query failed ({type(error).__name__})"
         ) from error
-    if not isinstance(body, dict) or not isinstance(body.get("entries", []), list):
-        raise CloudLoggingUnavailable("Invalid Cloud Logging response")
-    entries = body.get("entries", [])
-    records = []
-    for entry in entries:
-        if not isinstance(entry, dict) or not isinstance(
-            entry.get("jsonPayload"), dict
-        ):
-            continue
-        record = entry["jsonPayload"]
-        if record.get("team_id") != team_id:
-            continue
-        record = record.copy()
-        if isinstance(entry.get("trace"), str):
-            record[dlp.TRACE_FIELD] = entry["trace"]
-        if isinstance(entry.get("spanId"), str):
-            record[dlp.SPAN_FIELD] = entry["spanId"]
-        records.append(record)
-    return records, bool(body.get("nextPageToken"))
 
 
-def _memory_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
+def _memory_events(
+    team_id: str, limit: int | None = None
+) -> tuple[list[dict[str, object]], bool]:
     with _lock:
         records = [event.copy() for event in _events if event["team_id"] == team_id]
-        truncated = len(_events) == _events.maxlen
+        truncated = team_id in _evicted_teams or (
+            limit is not None and len(records) > limit
+        )
+    if limit is not None:
+        records = records[-limit:]
     return records, truncated
 
 
@@ -241,7 +279,7 @@ def _count_unmasked(value: object) -> int:
 def overview() -> dict[str, object]:
     with _lock:
         records = [event.copy() for event in _events]
-        truncated = len(_events) == _events.maxlen
+        truncated = _ever_evicted
     requests = [r for r in records if r.get("event_type") == "governance_request"]
     decisions = [r for r in records if r.get("event_type") == "model_armor_decision"]
     observed_fallback = [r for r in requests if isinstance(r.get("mcp_fallback"), bool)]
@@ -307,19 +345,21 @@ def _rate(part: int, total: int) -> float | None:
     return round(100 * part / total, 2) if total else None
 
 
-def team_view(team_id: str) -> dict[str, object]:
+def team_view(team_id: str, *, limit: int | None = None) -> dict[str, object]:
     if team_id not in _teams:
         raise KeyError(team_id)
+    if limit is not None and not 1 <= limit <= EVENT_CAPACITY:
+        raise ValueError(f"limit must be between 1 and {EVENT_CAPACITY}")
     if settings.telemetry_backend() == "gcp":
         try:
-            records, truncated = _cloud_events(team_id)
+            records, truncated = _cloud_events(team_id, limit)
             source = "cloud_logging_default"
         except CloudLoggingUnavailable as error:
             logger.warning("%s; using instance_memory", error)
-            records, truncated = _memory_events(team_id)
+            records, truncated = _memory_events(team_id, limit)
             source = "instance_memory"
     else:
-        records, truncated = _memory_events(team_id)
+        records, truncated = _memory_events(team_id, limit)
         source = "instance_memory"
     correlated_traces = {
         record[dlp.TRACE_FIELD]

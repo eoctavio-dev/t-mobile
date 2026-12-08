@@ -58,7 +58,7 @@ closeout:
 	$(MAKE) verify
 	$(MAKE) demo-client
 	$(MAKE) soak-run DURATION=2 INTERVAL=15 PROFILE=otel_drift_incident
-	$(MAKE) probe-chain STAGE=v0.12.01
+	$(MAKE) probe-chain STAGE=v0.12.02
 	$(MAKE) probe-compare
 	$(MAKE) final-report
 

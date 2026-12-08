@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import socket
 import tempfile
 import unittest
 import urllib.error
@@ -20,6 +21,71 @@ class FakeResponse(io.BytesIO):
 
 
 class ProbeTests(unittest.TestCase):
+    def test_dns_url_error_retries_then_succeeds(self) -> None:
+        error = urllib.error.URLError("Temporary failure in name resolution")
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                side_effect=[error, FakeResponse(b'{"ok": true}')],
+            ) as urlopen,
+            mock.patch("scripts.e2e_probe.time.sleep") as sleep,
+            redirect_stderr(io.StringIO()) as output,
+        ):
+            self.assertEqual(
+                e2e_probe._request("http://localhost", "", "/health"), {"ok": True}
+            )
+        self.assertEqual(urlopen.call_count, 2)
+        sleep.assert_called_once_with(2)
+        self.assertIn("Temporary failure in name resolution", output.getvalue())
+
+    def test_dns_retry_exhaustion_and_permanent_dns_failure(self) -> None:
+        for reason, attempts, delays in (
+            (socket.gaierror(socket.EAI_AGAIN, "temporary"), 3, [2, 4]),
+            (socket.gaierror(socket.EAI_NONAME, "not found"), 1, []),
+        ):
+            with (
+                self.subTest(reason=reason),
+                mock.patch(
+                    "urllib.request.urlopen", side_effect=urllib.error.URLError(reason)
+                ) as urlopen,
+                mock.patch("scripts.e2e_probe.time.sleep") as sleep,
+                redirect_stderr(io.StringIO()),
+                self.assertRaisesRegex(
+                    ValueError, "http://localhost/health: network error"
+                ),
+            ):
+                e2e_probe._request("http://localhost", "", "/health")
+            self.assertEqual(urlopen.call_count, attempts)
+            self.assertEqual(
+                sleep.call_args_list, [mock.call(delay) for delay in delays]
+            )
+
+    def test_cloud_run_url_fallback_and_agent_url_precedence(self) -> None:
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"CLOUD_RUN_URL": "https://cloud.example", "TOKEN": ""},
+                clear=True,
+            ),
+            mock.patch("urllib.request.urlopen", side_effect=self.response) as urlopen,
+            mock.patch("scripts.e2e_probe._gcloud") as gcloud,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(e2e_probe.main(["ui"]), 0)
+            self.assertTrue(
+                urlopen.call_args_list[0]
+                .args[0]
+                .full_url.startswith("https://cloud.example/")
+            )
+            gcloud.assert_not_called()
+            os.environ["AGENT_URL"] = "https://agent.example"
+            self.assertEqual(e2e_probe.main(["ui"]), 0)
+            self.assertTrue(
+                urlopen.call_args_list[2]
+                .args[0]
+                .full_url.startswith("https://agent.example/")
+            )
+
     def test_transient_http_error_retries_then_succeeds(self) -> None:
         error = urllib.error.HTTPError(
             "http://localhost/health", 503, "unavailable", {}, io.BytesIO(b"cold")

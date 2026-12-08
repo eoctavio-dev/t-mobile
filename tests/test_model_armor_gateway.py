@@ -21,6 +21,8 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         with governance_views._lock:
             governance_views._events.clear()
+            governance_views._evicted_teams.clear()
+            governance_views._ever_evicted = False
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         )
