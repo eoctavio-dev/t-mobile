@@ -183,6 +183,8 @@ class TerraformStructureTests(unittest.TestCase):
         agent_container = agent.split('name  = "mcp-sidecar"')[0]
         self.assertRegex(agent_container, r'cpu\s*=\s*"1"')
         self.assertRegex(agent_container, r'memory\s*=\s*"1Gi"')
+        sidecar_container = agent.split('name  = "mcp-sidecar"')[1]
+        self.assertRegex(sidecar_container, r'memory\s*=\s*"512Mi"')
         self.assertIn("value = tostring(var.mcp_enable_cloud_trace)", compute)
         self.assertNotIn('resource "google_cloud_run_v2_service_iam_member"', compute)
         self.assertIn('output "mcp_server_url"', active_tf("outputs.tf"))

@@ -37,6 +37,10 @@ class GovernanceUnavailable(RuntimeError):
     pass
 
 
+class CloudLoggingUnavailable(GovernanceUnavailable):
+    pass
+
+
 def capture(record: dict[str, object]) -> None:
     if isinstance(record.get("team_id"), str):
         with _lock:
@@ -132,10 +136,11 @@ def _cloud_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
             response.raise_for_status()
             body = response.json()
     except (GoogleAuthError, RequestException, ValueError) as error:
-        logger.error("Cloud Logging query failed (%s)", type(error).__name__)
-        raise GovernanceUnavailable("Cloud Logging query failed") from error
+        raise CloudLoggingUnavailable(
+            f"Cloud Logging query failed ({type(error).__name__})"
+        ) from error
     if not isinstance(body, dict) or not isinstance(body.get("entries", []), list):
-        raise GovernanceUnavailable("Invalid Cloud Logging response")
+        raise CloudLoggingUnavailable("Invalid Cloud Logging response")
     entries = body.get("entries", [])
     records = []
     for entry in entries:
@@ -153,6 +158,13 @@ def _cloud_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
             record[dlp.SPAN_FIELD] = entry["spanId"]
         records.append(record)
     return records, bool(body.get("nextPageToken"))
+
+
+def _memory_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
+    with _lock:
+        records = [event.copy() for event in _events if event["team_id"] == team_id]
+        truncated = len(_events) == _events.maxlen
+    return records, truncated
 
 
 def _sanitize(value: object) -> object:
@@ -196,12 +208,15 @@ def team_view(team_id: str) -> dict[str, object]:
     if team_id not in _teams:
         raise KeyError(team_id)
     if settings.telemetry_backend() == "gcp":
-        records, truncated = _cloud_events(team_id)
-        source = "cloud_logging_default"
+        try:
+            records, truncated = _cloud_events(team_id)
+            source = "cloud_logging_default"
+        except CloudLoggingUnavailable as error:
+            logger.warning("%s; using instance_memory", error)
+            records, truncated = _memory_events(team_id)
+            source = "instance_memory"
     else:
-        with _lock:
-            records = [event.copy() for event in _events if event["team_id"] == team_id]
-            truncated = len(_events) == _events.maxlen
+        records, truncated = _memory_events(team_id)
         source = "instance_memory"
     correlated_traces = {
         record[dlp.TRACE_FIELD]

@@ -98,19 +98,53 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("_Default/views/_AllLogs", query["resourceNames"][0])
         self.assertIn('jsonPayload.team_id="team-payments"', query["filter"])
 
-    async def test_cloud_logging_failure_returns_503(self) -> None:
+    async def test_cloud_logging_failure_falls_back_to_memory(self) -> None:
         from google.auth.exceptions import DefaultCredentialsError
+        from requests.exceptions import HTTPError
 
-        with (
-            mock.patch.dict(os.environ, {"TELEMETRY_BACKEND": "gcp"}),
-            mock.patch(
-                "app.governance_views.google.auth.default",
-                side_effect=DefaultCredentialsError("unavailable"),
-            ),
-            self.assertLogs(governance_views.logger, level="ERROR"),
+        governance_views.capture(
+            {"team_id": "team-payments", "message": "jane@example.com"}
+        )
+        governance_views.capture({"team_id": "team-cyber", "message": "other team"})
+        for stage, error in (
+            ("auth", DefaultCredentialsError("unavailable")),
+            ("status", HTTPError("403 Forbidden")),
+            ("post", HTTPError("network error")),
+            ("json", ValueError("invalid JSON")),
         ):
-            result = await self.client.get("/governance/team-view/team-payments")
-        self.assertEqual(result.status_code, 503)
+            session = mock.MagicMock()
+            session.__enter__.return_value = session
+            response = session.post.return_value
+            if stage == "post":
+                session.post.side_effect = error
+            elif stage == "status":
+                response.raise_for_status.side_effect = error
+            elif stage == "json":
+                response.json.side_effect = error
+            with (
+                self.subTest(stage=stage),
+                mock.patch.dict(
+                    os.environ, {"TELEMETRY_BACKEND": "gcp", "GCP_PROJECT_ID": "lab"}
+                ),
+                mock.patch(
+                    "app.governance_views.google.auth.default",
+                    return_value=(object(), "lab"),
+                    side_effect=error if stage == "auth" else None,
+                ),
+                mock.patch(
+                    "app.governance_views.AuthorizedSession", return_value=session
+                ),
+                self.assertLogs(governance_views.logger, level="WARNING") as logs,
+            ):
+                result = await self.client.get("/governance/team-view/team-payments")
+            self.assertEqual(result.status_code, 200)
+            body = result.json()
+            self.assertEqual(body["source"], "instance_memory")
+            self.assertEqual(body["total_events"], 1)
+            self.assertEqual(body["records"][0]["team_id"], "team-payments")
+            self.assertNotIn("jane@example.com", result.text)
+            self.assertIn("Cloud Logging", logs.output[0])
+            self.assertIn("instance_memory", logs.output[0])
 
     async def test_cloud_response_validates_payload_and_preserves_trace(self) -> None:
         trace = "projects/lab/traces/4bf92f3577b34da6a3ce929d0e0e4736"
@@ -158,8 +192,10 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("secret", result.text)
             self.assertNotIn("a@example.com", result.text)
             response.json.return_value = {"entries": "invalid"}
-            invalid = await self.client.get("/governance/team-view/team-payments")
-            self.assertEqual(invalid.status_code, 503)
+            with self.assertLogs(governance_views.logger, level="WARNING"):
+                invalid = await self.client.get("/governance/team-view/team-payments")
+            self.assertEqual(invalid.status_code, 200)
+            self.assertEqual(invalid.json()["source"], "instance_memory")
 
     async def test_empty_and_truncated_memory_views_are_explicit(self) -> None:
         with mock.patch.dict(os.environ, {"TELEMETRY_BACKEND": "memory"}):

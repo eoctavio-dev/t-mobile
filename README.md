@@ -393,9 +393,13 @@ cuenta de ejecución necesita permisos de lectura de la vista. Se devuelve
 entradas devueltas, no un total histórico. La correlación cuenta eventos cuya
 traza coincide con un evento de solicitud completa correlacionada; trazas
 incompletas o logs sin `team_id` no pueden contabilizarse. Las entradas se
-sanitizan antes de devolverlas y los errores de Cloud Logging producen HTTP 503,
-sin recurrir silenciosamente a datos locales. La ingestión de Cloud Logging
-puede tardar. Cloud Run IAM protege el servicio, pero este endpoint no
+sanitizan antes de devolverlas. Si falla la consulta a Cloud Logging, se emite
+un warning y se usa el buffer local con `source=instance_memory`: solo contiene
+eventos recientes de la instancia que responde y puede estar vacío o truncado;
+no representa todas las instancias ni garantiza que los probes encadenados
+lleguen a la misma instancia. Una configuración de proyecto inválida sigue
+produciendo HTTP 503. La ingestión de Cloud Logging puede tardar. Cloud Run IAM
+protege el servicio, pero este endpoint no
 implementa autorización por equipo: cualquier invocador autorizado puede
 consultar los cuatro equipos.
 

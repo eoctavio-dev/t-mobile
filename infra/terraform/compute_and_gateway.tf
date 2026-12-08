@@ -139,6 +139,12 @@ resource "google_cloud_run_v2_service" "agent" {
       name  = "mcp-sidecar"
       image = local.image
 
+      resources {
+        limits = {
+          memory = "512Mi"
+        }
+      }
+
       startup_probe {
         http_get {
           path = "/health"
