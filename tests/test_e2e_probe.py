@@ -92,6 +92,8 @@ class ProbeTests(unittest.TestCase):
                     for team in ("payments", "network", "cyber", "support")
                 },
             }
+        elif path.endswith("/telemetry/flush-bigquery"):
+            body = {"status": "buffered_fallback", "rows_processed": 1}
         elif path.endswith("/gateway/v1/invoke"):
             trace = request.headers["Traceparent"].split("-")[1]
             payload = json.loads(request.data)
@@ -159,6 +161,7 @@ class ProbeTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.dict(os.environ, {"DATASET_DIR": tmp}),
             mock.patch("urllib.request.urlopen", side_effect=self.response),
+            mock.patch("scripts.e2e_probe._soak", return_value={"windows": 2}),
             mock.patch("scripts.e2e_probe.os.access", return_value=False),
             redirect_stdout(io.StringIO()) as output,
         ):
@@ -190,6 +193,8 @@ class ProbeTests(unittest.TestCase):
             snapshot["stage"] = "old"
             del snapshot["steps"]["armor"]
             del snapshot["steps"]["ui"]
+            del snapshot["steps"]["bigquery"]
+            del snapshot["steps"]["soak"]
             (Path(tmp) / "runs" / "old.json").write_text(json.dumps(snapshot))
             self.assertEqual(e2e_probe.main(["compare"]), 0)
         self.assertIn("v0.08", output.getvalue())
@@ -197,6 +202,8 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("matrix_e2e_corr_pct", output.getvalue())
         self.assertIn("armor_blocked", output.getvalue())
         self.assertIn("ui_ready", output.getvalue())
+        self.assertIn("bigquery_status", output.getvalue())
+        self.assertIn("soak_windows", output.getvalue())
         self.assertIn("N/A", output.getvalue())
 
     def test_ui_rejects_bad_html_and_inconsistent_overview(self) -> None:

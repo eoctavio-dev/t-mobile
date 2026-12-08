@@ -114,6 +114,10 @@ resource "google_cloud_run_v2_service" "agent" {
         value = var.project_id
       }
       env {
+        name  = "BIGQUERY_TABLE"
+        value = "${var.project_id}.telemetry_lab.simulation_traces"
+      }
+      env {
         name  = "OTEL_SERVICE_NAME"
         value = "agent-observability-lab"
       }

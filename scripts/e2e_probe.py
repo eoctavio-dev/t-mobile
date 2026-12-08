@@ -1,6 +1,7 @@
 """Probe the deployed lab, save snapshots, and compare stages."""
 
 import argparse
+import asyncio
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -15,6 +17,8 @@ import urllib.request
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
+
+import httpx
 
 
 def _gcloud(*args: str) -> str:
@@ -331,6 +335,44 @@ def _ui(url: str, token: str) -> dict[str, object]:
     return {"ready": True}
 
 
+def _bigquery(url: str, token: str) -> dict[str, object]:
+    result = _request(url, token, "/telemetry/flush-bigquery", payload={})
+    if result.get("status") not in {
+        "inserted",
+        "buffered_fallback",
+        "empty",
+    } or not isinstance(result.get("rows_processed"), int):
+        raise ValueError("Invalid BigQuery flush result")
+    if result.get("events_dropped"):
+        raise ValueError("BigQuery export missed events from the instance buffer")
+    return {"status": result["status"], "rows_processed": result["rows_processed"]}
+
+
+def _soak(url: str, token: str) -> dict[str, object]:
+    if __package__:
+        from . import soak_campaign
+    else:
+        import soak_campaign
+    with tempfile.TemporaryDirectory() as directory:
+        result = asyncio.run(
+            soak_campaign.run_campaign(
+                url, token, "otel_drift_incident", 1, 0.01, Path(directory), windows=2
+            )
+        )
+    if len(result["windows"]) != 2 or any(
+        window["requests"] == 0 for window in result["windows"]
+    ):
+        raise ValueError("Soak verification did not produce two populated windows")
+    first, second = result["windows"]
+    if (
+        first["correlation_rate_pct"] is None
+        or second["correlation_rate_pct"] is None
+        or first["correlation_rate_pct"] <= second["correlation_rate_pct"]
+    ):
+        raise ValueError("Soak verification did not observe a correlation drop")
+    return {"windows": 2}
+
+
 def _run_step(name: str, url: str, token: str) -> dict[str, object]:
     if name == "w3c":
         return _invoke(url, token, "w3c_full_otel", True)
@@ -346,6 +388,10 @@ def _run_step(name: str, url: str, token: str) -> dict[str, object]:
         return _armor(url, token)
     if name == "ui":
         return _ui(url, token)
+    if name == "bigquery":
+        return _bigquery(url, token)
+    if name == "soak":
+        return _soak(url, token)
     raise ValueError(f"Unknown probe: {name}")
 
 
@@ -358,7 +404,17 @@ def _chain(stage: str, url: str, token: str) -> dict[str, object]:
         raise ValueError("Invalid stage name")
     steps = {}
     durations = {}
-    for name in ("w3c", "broken", "governance", "armor", "matrix", "scaling", "ui"):
+    for name in (
+        "w3c",
+        "broken",
+        "governance",
+        "armor",
+        "matrix",
+        "scaling",
+        "ui",
+        "bigquery",
+        "soak",
+    ):
         started = time.monotonic()
         steps[name] = _run_step(name, url, token)
         durations[name] = round(time.monotonic() - started, 3)
@@ -393,6 +449,8 @@ def _compare() -> str:
         "mcp_fallback",
         "armor_blocked",
         "ui_ready",
+        "bigquery_status",
+        "soak_windows",
         "matrix_top_combo",
         "matrix_e2e_corr_pct",
         "matrix_p95_ms",
@@ -411,6 +469,8 @@ def _compare() -> str:
                 steps["w3c"]["mcp_fallback"],
                 steps.get("armor", {}).get("blocked", "N/A"),
                 steps.get("ui", {}).get("ready", "N/A"),
+                steps.get("bigquery", {}).get("status", "N/A"),
+                steps.get("soak", {}).get("windows", "N/A"),
                 steps["matrix"]["top_combo"],
                 steps["matrix"]["e2e_corr_pct"],
                 steps["matrix"]["p95_ms"],
@@ -445,6 +505,8 @@ def main(argv: list[str] | None = None) -> int:
         "governance",
         "armor",
         "ui",
+        "bigquery",
+        "soak",
         "matrix",
         "scaling",
         "compare",
@@ -470,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
         KeyError,
         TypeError,
         IndexError,
+        httpx.HTTPError,
         subprocess.SubprocessError,
     ) as error:
         print(f"Probe failed: {error}", file=sys.stderr)

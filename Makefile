@@ -1,10 +1,13 @@
 PYTHON ?= python
 
-.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy demo-client probe-w3c probe-broken probe-governance probe-armor probe-ui probe-matrix probe-scaling probe-chain probe-compare
+.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy demo-client soak-run final-report probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
 
 IMAGE ?= agent-observability-lab:local
 STAGE ?= v0.09
 DEMO_CLIENT_ARGS ?=
+PROFILE ?= traffic_surge_and_attack
+DURATION ?= 5
+INTERVAL ?= 15
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -45,7 +48,13 @@ benchmark-scaling:
 demo-client:
 	$(PYTHON) scripts/external_client.py $(DEMO_CLIENT_ARGS)
 
-probe-w3c probe-broken probe-governance probe-armor probe-ui probe-matrix probe-scaling probe-compare:
+soak-run:
+	$(PYTHON) scripts/soak_campaign.py --profile "$(PROFILE)" --duration-minutes "$(DURATION)" --interval-seconds "$(INTERVAL)"
+
+final-report:
+	$(PYTHON) -m app.architecture_report
+
+probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-compare:
 	$(PYTHON) scripts/e2e_probe.py $(patsubst probe-%,%,$@)
 
 probe-chain:
