@@ -15,6 +15,10 @@ class AgentRequest(BaseModel):
     test_request_id: str | None = None
 
 
+class GatewayRequest(AgentRequest):
+    agent_id: str
+
+
 class ToolResult(BaseModel):
     tool: str
     status: str

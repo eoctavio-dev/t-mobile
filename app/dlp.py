@@ -11,6 +11,12 @@ SAMPLED_FIELD = "logging.googleapis.com/trace_sampled"
 SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 EMAIL_PATTERN = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 CARD_PATTERN = re.compile(r"(?<![A-Za-z0-9])(?:\d[ -]?){12,18}\d(?![A-Za-z0-9])")
+AWS_KEY_PATTERN = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
+BEARER_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*")
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"
+    r"(?:[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----|[\s\S]*\Z)"
+)
 
 
 # Formatos US de Faker: 555-123-4567, (555)123-4567, 555.123.4567, +1-..., 001-..., x123
@@ -22,6 +28,8 @@ PHONE_PATTERN = re.compile(
 
 
 def mask_pii(text: str) -> str:
+    for pattern in (PRIVATE_KEY_PATTERN, AWS_KEY_PATTERN, BEARER_PATTERN):
+        text = pattern.sub("[REDACTED_SECRET]", text)
     text = SSN_PATTERN.sub("[REDACTED_SSN]", text)
     text = EMAIL_PATTERN.sub("[REDACTED_EMAIL]", text)
     text = CARD_PATTERN.sub("[REDACTED_CARD]", text)

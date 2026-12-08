@@ -31,6 +31,12 @@ _sensitive_keys = {
     "id_token",
 }
 _bearer = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*")
+_trace_values = {
+    "trace_id": r"[0-9a-f]{32}",
+    "span_id": r"[0-9a-f]{16}",
+    dlp.TRACE_FIELD: r"(?:projects/[a-z0-9-]+/traces/)?[0-9a-f]{16,32}",
+    dlp.SPAN_FIELD: r"(?:projects/[a-z0-9-]+/traces/)?[0-9a-f]{16,32}",
+}
 
 
 class GovernanceUnavailable(RuntimeError):
@@ -167,6 +173,15 @@ def _memory_events(team_id: str) -> tuple[list[dict[str, object]], bool]:
     return records, truncated
 
 
+def _is_trace_value(key: object, value: object) -> bool:
+    return (
+        isinstance(key, str)
+        and key in _trace_values
+        and isinstance(value, str)
+        and re.fullmatch(_trace_values[key], value) is not None
+    )
+
+
 def _sanitize(value: object) -> object:
     if isinstance(value, str):
         return dlp.mask_pii(_bearer.sub("Bearer [REDACTED]", value))
@@ -176,15 +191,7 @@ def _sanitize(value: object) -> object:
         return {
             _sanitize(key) if isinstance(key, str) else key: "[REDACTED]"
             if isinstance(key, str) and key.lower().replace("-", "_") in _sensitive_keys
-            else (
-                item
-                if key in {dlp.TRACE_FIELD, dlp.SPAN_FIELD}
-                and isinstance(item, str)
-                and re.fullmatch(
-                    r"(?:projects/[a-z0-9-]+/traces/)?[0-9a-f]{16,32}", item
-                )
-                else _sanitize(item)
-            )
+            else (item if _is_trace_value(key, item) else _sanitize(item))
             for key, item in value.items()
         }
     return value
@@ -199,7 +206,7 @@ def _count_unmasked(value: object) -> int:
         return sum(
             _count_unmasked(item)
             for key, item in value.items()
-            if key not in {dlp.TRACE_FIELD, dlp.SPAN_FIELD}
+            if not _is_trace_value(key, item)
         )
     return 0
 
