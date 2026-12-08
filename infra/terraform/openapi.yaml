@@ -52,6 +52,12 @@ paths:
           in: path
           required: true
           type: string
+        - name: limit
+          in: query
+          required: false
+          type: integer
+          minimum: 1
+          maximum: 5000
       responses:
         "200":
           description: Team governance view.

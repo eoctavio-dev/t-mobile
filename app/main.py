@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from opentelemetry import context as otel_context
 from opentelemetry import trace
@@ -110,9 +110,11 @@ def architecture_summary() -> dict[str, str]:
 
 
 @app.get("/governance/team-view/{team_id}")
-def governance_team_view(team_id: str) -> dict[str, object]:
+def governance_team_view(
+    team_id: str, limit: int | None = Query(default=None, ge=1, le=5000)
+) -> dict[str, object]:
     try:
-        return governance_views.team_view(team_id)
+        return governance_views.team_view(team_id, limit=limit)
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Team not found") from error
     except governance_views.GovernanceUnavailable as error:

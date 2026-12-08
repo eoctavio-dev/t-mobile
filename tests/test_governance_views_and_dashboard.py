@@ -16,6 +16,8 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         with governance_views._lock:
             governance_views._events.clear()
+            governance_views._evicted_teams.clear()
+            governance_views._ever_evicted = False
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         )
@@ -85,7 +87,9 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
             ),
             mock.patch("app.governance_views.AuthorizedSession", return_value=session),
         ):
-            result = await self.client.get("/governance/team-view/team-payments")
+            result = await self.client.get(
+                "/governance/team-view/team-payments?limit=1"
+            )
         self.assertEqual(result.status_code, 200)
         body = result.json()
         self.assertEqual(body["total_events"], 1)
@@ -97,6 +101,86 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
         query = session.post.call_args.kwargs["json"]
         self.assertIn("_Default/views/_AllLogs", query["resourceNames"][0])
         self.assertIn('jsonPayload.team_id="team-payments"', query["filter"])
+
+    async def test_cloud_logging_paginates_and_respects_limit(self) -> None:
+        page1, page2 = mock.Mock(), mock.Mock()
+        page1.json.return_value = {
+            "entries": [
+                {"jsonPayload": {"team_id": "team-payments", "message": "first"}}
+            ],
+            "nextPageToken": "next",
+        }
+        page2.json.return_value = {
+            "entries": [
+                {"jsonPayload": {"team_id": "team-payments", "message": "second"}}
+            ]
+        }
+        session = mock.MagicMock()
+        session.__enter__.return_value = session
+        session.post.side_effect = [page1, page2]
+        with (
+            mock.patch.dict(
+                os.environ, {"TELEMETRY_BACKEND": "gcp", "GCP_PROJECT_ID": "lab"}
+            ),
+            mock.patch(
+                "app.governance_views.google.auth.default",
+                return_value=(object(), "lab"),
+            ),
+            mock.patch("app.governance_views.AuthorizedSession", return_value=session),
+        ):
+            result = await self.client.get("/governance/team-view/team-payments")
+        body = result.json()
+        self.assertEqual(body["total_events"], 2)
+        self.assertFalse(body["truncated"])
+        self.assertEqual(
+            session.post.call_args_list[1].kwargs["json"]["pageToken"], "next"
+        )
+
+        session.post.side_effect = [page1]
+        with (
+            mock.patch.dict(
+                os.environ, {"TELEMETRY_BACKEND": "gcp", "GCP_PROJECT_ID": "lab"}
+            ),
+            mock.patch(
+                "app.governance_views.google.auth.default",
+                return_value=(object(), "lab"),
+            ),
+            mock.patch("app.governance_views.AuthorizedSession", return_value=session),
+        ):
+            limited = await self.client.get(
+                "/governance/team-view/team-payments?limit=1"
+            )
+        self.assertTrue(limited.json()["truncated"])
+        self.assertEqual(limited.json()["total_events"], 1)
+
+    def test_cloud_logging_5000_boundary_and_overflow(self) -> None:
+        for extra in (False, True):
+            pages = []
+            for index in range(5):
+                response = mock.Mock()
+                body = {"entries": [{"jsonPayload": {"team_id": "team-cyber"}}] * 1000}
+                if index < 4 or extra:
+                    body["nextPageToken"] = f"page-{index}"
+                response.json.return_value = body
+                pages.append(response)
+            session = mock.MagicMock()
+            session.__enter__.return_value = session
+            session.post.side_effect = pages
+            with (
+                self.subTest(extra=extra),
+                mock.patch.dict(os.environ, {"GCP_PROJECT_ID": "lab"}),
+                mock.patch(
+                    "app.governance_views.google.auth.default",
+                    return_value=(object(), "lab"),
+                ),
+                mock.patch(
+                    "app.governance_views.AuthorizedSession", return_value=session
+                ),
+            ):
+                records, truncated = governance_views._cloud_events("team-cyber")
+            self.assertEqual(len(records), 5000)
+            self.assertEqual(truncated, extra)
+            self.assertEqual(session.post.call_count, 5)
 
     async def test_cloud_logging_failure_falls_back_to_memory(self) -> None:
         from google.auth.exceptions import DefaultCredentialsError
@@ -196,6 +280,14 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
                 invalid = await self.client.get("/governance/team-view/team-payments")
             self.assertEqual(invalid.status_code, 200)
             self.assertEqual(invalid.json()["source"], "instance_memory")
+            for token in (0, "repeated"):
+                with self.subTest(token=token):
+                    response.json.return_value = {"entries": [], "nextPageToken": token}
+                    with self.assertLogs(governance_views.logger, level="WARNING"):
+                        invalid = await self.client.get(
+                            "/governance/team-view/team-payments"
+                        )
+                    self.assertEqual(invalid.json()["source"], "instance_memory")
 
     async def test_empty_and_truncated_memory_views_are_explicit(self) -> None:
         with mock.patch.dict(os.environ, {"TELEMETRY_BACKEND": "memory"}):
@@ -205,16 +297,56 @@ class GovernanceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(empty["total_events"], 0)
             self.assertEqual(empty["correlation_rate_pct"], 0.0)
             self.assertFalse(empty["truncated"])
-            for _ in range(1000):
+            cursor = governance_views._sequence
+            for _ in range(5000):
                 governance_views.capture({"team_id": "team-cyber", "message": "ok"})
-            truncated = (
+            _, dropped = governance_views.export_events(cursor)
+            self.assertFalse(dropped)
+            full = (await self.client.get("/governance/team-view/team-cyber")).json()
+            self.assertEqual(full["total_events"], 5000)
+            self.assertFalse(full["truncated"])
+            limited = (
+                await self.client.get("/governance/team-view/team-cyber?limit=2")
+            ).json()
+            self.assertEqual(limited["total_events"], 2)
+            self.assertTrue(limited["truncated"])
+            governance_views.capture({"team_id": "team-payments", "message": "new"})
+            exported, dropped = governance_views.export_events(cursor)
+            self.assertTrue(dropped)
+            self.assertEqual(len(exported), 5000)
+            lost = (await self.client.get("/governance/team-view/team-cyber")).json()
+            unaffected = (
                 await self.client.get("/governance/team-view/team-payments")
             ).json()
-            self.assertTrue(truncated["truncated"])
-            self.assertEqual(truncated["total_events"], 0)
+            self.assertTrue(lost["truncated"])
+            self.assertFalse(unaffected["truncated"])
+            self.assertEqual(
+                (await self.client.get("/governance/overview")).json()["truncated"],
+                True,
+            )
+            self.assertEqual(
+                (
+                    await self.client.get("/governance/team-view/team-cyber?limit=0")
+                ).status_code,
+                422,
+            )
             with mock.patch.dict(os.environ, {"GCP_PROJECT_ID": "bad project"}):
                 invalid = await self.client.get("/governance/team-view/team-payments")
                 self.assertEqual(invalid.status_code, 503)
+
+    async def test_team_truncation_detects_eviction_caused_by_other_teams(self) -> None:
+        with mock.patch.dict(os.environ, {"TELEMETRY_BACKEND": "memory"}):
+            governance_views.capture({"team_id": "team-payments", "message": "old"})
+            for _ in range(5000):
+                governance_views.capture({"team_id": "team-cyber", "message": "new"})
+            payments = (
+                await self.client.get("/governance/team-view/team-payments")
+            ).json()
+            cyber = (await self.client.get("/governance/team-view/team-cyber")).json()
+        self.assertEqual(payments["total_events"], 0)
+        self.assertTrue(payments["truncated"])
+        self.assertEqual(cyber["total_events"], 5000)
+        self.assertFalse(cyber["truncated"])
 
     def test_gcp_emits_structured_metrics_and_health_events(self) -> None:
         with (

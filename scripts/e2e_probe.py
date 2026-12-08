@@ -2,11 +2,14 @@
 
 import argparse
 import asyncio
+import errno
 import json
 import os
 import re
 import secrets
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -32,16 +35,21 @@ def _gcloud(*args: str) -> str:
 
 
 def _connection(args: argparse.Namespace) -> tuple[str, str]:
-    url = args.base_url or _gcloud(
-        "run",
-        "services",
-        "describe",
-        "agent-observability-service",
-        "--project",
-        args.project,
-        "--region",
-        args.region,
-        "--format=value(status.url)",
+    url = (
+        args.base_url
+        or os.getenv("AGENT_URL")
+        or os.getenv("CLOUD_RUN_URL")
+        or _gcloud(
+            "run",
+            "services",
+            "describe",
+            "agent-observability-service",
+            "--project",
+            args.project,
+            "--region",
+            args.region,
+            "--format=value(status.url)",
+        )
     )
     token = (
         args.token
@@ -69,6 +77,34 @@ def _connection(args: argparse.Namespace) -> tuple[str, str]:
     return url.rstrip("/"), token
 
 
+def _transient_url_error(error: urllib.error.URLError) -> bool:
+    reason = error.reason
+    if isinstance(reason, ssl.SSLError):
+        return False
+    if isinstance(reason, socket.gaierror):
+        return reason.errno == socket.EAI_AGAIN
+    if isinstance(reason, (TimeoutError, ConnectionError)):
+        return True
+    if isinstance(reason, OSError):
+        return reason.errno in {
+            errno.EAGAIN,
+            errno.ENETUNREACH,
+            errno.EHOSTUNREACH,
+            errno.ETIMEDOUT,
+        }
+    if isinstance(reason, str):
+        return any(
+            text in reason.lower()
+            for text in (
+                "temporary failure in name resolution",
+                "timed out",
+                "connection reset",
+                "connection refused",
+            )
+        )
+    return False
+
+
 def _fetch(request: urllib.request.Request, expected_status: int) -> tuple[bytes, str]:
     for attempt in range(3):
         try:
@@ -93,6 +129,18 @@ def _fetch(request: urllib.request.Request, expected_status: int) -> tuple[bytes
                     f"in {delay}s (attempt {attempt + 2}/3)",
                     file=sys.stderr,
                 )
+            time.sleep(delay)
+        except urllib.error.URLError as error:
+            if not _transient_url_error(error) or attempt == 2:
+                raise ValueError(
+                    f"{request.full_url}: network error: {error.reason}"
+                ) from error
+            delay = 2**attempt * 2
+            print(
+                f"Retrying {request.full_url} after network error {error.reason} "
+                f"in {delay}s (attempt {attempt + 2}/3)",
+                file=sys.stderr,
+            )
             time.sleep(delay)
     raise RuntimeError("HTTP retry loop exited unexpectedly")
 

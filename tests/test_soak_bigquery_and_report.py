@@ -462,7 +462,7 @@ class SinkAndReportTests(unittest.TestCase):
                 "verify",
                 "demo-client",
                 "soak-run DURATION=2 INTERVAL=15 PROFILE=otel_drift_incident",
-                "probe-chain STAGE=v0.12.01",
+                "probe-chain STAGE=v0.12.02",
                 "probe-compare",
                 "final-report",
             ]
