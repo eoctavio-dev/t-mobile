@@ -559,6 +559,28 @@ flush y `make probe-soak` ejecuta dos ventanas; ambos se incluyen en la cadena.
 Como todas las rutas de gobernanza, requieren controles externos de acceso;
 no convierten el gateway simulado en un perímetro de seguridad.
 
+## Cierre operativo (v0.12.01)
+
+`make closeout` ejecuta en orden `verify`, `demo-client`, una campaña de dos
+minutos con perfil `otel_drift_incident`, `probe-chain STAGE=v0.12.01`,
+`probe-compare` y `final-report`. Se detiene en el primer fallo. Genera tráfico
+real contra el servicio configurado, escribe snapshots y campañas en
+`DATASET_DIR`, puede insertar o almacenar filas de telemetría y sobrescribe el
+reporte Markdown local. La duración supera los dos minutos por las pruebas y
+los benchmarks; puede generar consumo y costos en GCP.
+
+Requiere un servicio autorizado y MCP remoto funcional. Para probar
+localmente con ambos procesos activos, exporta `AGENT_URL` y `CLOUD_RUN_URL`
+con la misma URL de loopback y `TOKEN=''`; para Cloud Run usa un token de
+identidad válido en `TOKEN` y define ambas URL o deja que `gcloud` las resuelva.
+No publiques el token ni lo pases como argumento visible en procesos. El
+reporte prefiere las campañas completas del ejecutor local a las copias del
+servidor, para que el mini-probe no desplace la corrida larga; si no hay
+archivos del ejecutor usa la copia disponible del servidor, que puede estar
+incompleta o carecer de resultados de flush. La lista de preparación diferencia
+las pruebas locales de lo que aún requiere validación real en el sandbox y en
+un entorno productivo.
+
 ## GCP Infrastructure Lifecycle (`make deploy` / `make update` / `make destroy`)
 
 La infraestructura vive en [infra/terraform/](infra/terraform) y se opera con

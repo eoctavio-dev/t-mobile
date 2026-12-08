@@ -1,6 +1,7 @@
 """Generate an evidence-based report from locally available campaign snapshots."""
 
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -8,6 +9,137 @@ from pathlib import Path
 
 def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def _findings(windows: list[dict[str, object]]) -> list[str]:
+    lines = ["", "## Trend Analysis & Soak Campaign Findings", ""]
+    if not windows:
+        return lines + ["No campaign windows available."]
+
+    for window in windows:
+        for field in ("requests", "blocked"):
+            value = window[field]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"Invalid campaign {field}")
+        if int(window["blocked"]) > int(window["requests"]):
+            raise ValueError("Blocked count exceeds requests")
+        for field in ("p95_ms", "correlation_rate_pct"):
+            value = window[field]
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value < 0
+                or (field == "correlation_rate_pct" and value > 100)
+            ):
+                raise ValueError(f"Invalid campaign {field}")
+
+    p95 = [
+        (window["window_index"], window["p95_ms"])
+        for window in windows
+        if window["p95_ms"] is not None
+    ]
+    if p95:
+        peak_index, peak_value = max(p95, key=lambda item: item[1])
+        lines.append(
+            f"- Peak P95: {_cell(peak_value)} ms (window {_cell(peak_index)})."
+        )
+    else:
+        lines.append("- Peak P95: unavailable (no successful requests measured).")
+
+    requests = sum(int(window["requests"]) for window in windows)
+    blocked = sum(int(window["blocked"]) for window in windows)
+    if requests:
+        lines.append(
+            f"- Model Armor blocked {blocked}/{requests} requests "
+            f"({100 * blocked / requests:.2f}% of all requests, not attack detection rate)."
+        )
+    else:
+        lines.append("- Model Armor blocking rate: unavailable (no requests).")
+
+    rates = [
+        (window["window_index"], float(window["correlation_rate_pct"]))
+        for window in windows
+        if window["correlation_rate_pct"] is not None
+    ]
+    if rates:
+        baseline = rates[0][1]
+        minimum_position = min(range(len(rates)), key=lambda index: rates[index][1])
+        minimum_index, minimum = rates[minimum_position]
+        lines.append(
+            f"- W3C correlation (HTTP 200 only): baseline {baseline:.2f}%; "
+            f"minimum {minimum:.2f}% at window {_cell(minimum_index)}."
+        )
+        drop = next(
+            (
+                index
+                for index in range(1, len(rates))
+                if rates[index][1] < rates[index - 1][1]
+            ),
+            None,
+        )
+        if drop is not None:
+            previous_index, previous_rate = rates[drop - 1]
+            trough = min(range(drop, len(rates)), key=lambda index: rates[index][1])
+            trough_index, trough_rate = rates[trough]
+            lines.append(
+                f"- Correlation dropped from {previous_rate:.2f}% at window "
+                f"{_cell(previous_index)} to {trough_rate:.2f}% at window {_cell(trough_index)}."
+            )
+            later = rates[trough + 1 :]
+            recovered = next((item for item in later if item[1] > trough_rate), None)
+            if recovered:
+                lines.append(
+                    f"- After the drop, correlation rose to {recovered[1]:.2f}% "
+                    f"at window {_cell(recovered[0])}; pre-drop level restoration "
+                    + (
+                        "observed."
+                        if any(rate >= previous_rate for _, rate in later)
+                        else "not observed."
+                    )
+                )
+            else:
+                lines.append("- No correlation recovery observed after the minimum.")
+        else:
+            lines.append("- No correlation drop between measured windows observed.")
+    else:
+        lines.append(
+            "- W3C correlation: unavailable (no successful requests measured)."
+        )
+
+    flushes = [window.get("flush") for window in windows]
+    known = [flush for flush in flushes if isinstance(flush, dict)]
+    if known:
+        lines += [
+            (
+                "- BigQuery flush results by window (reported rows include events; "
+                "they do not prove rows were inserted):"
+            ),
+            "",
+            "  | Window | bigquery_flush_status | Rows processed | Rows buffered | Events dropped |",
+            "  | ---: | --- | ---: | ---: | --- |",
+        ]
+        for window, flush in zip(windows, flushes, strict=True):
+            entry = flush if isinstance(flush, dict) else {}
+            lines.append(
+                "  | "
+                + " | ".join(
+                    _cell(value)
+                    for value in (
+                        window["window_index"],
+                        entry.get("status", "unknown"),
+                        entry.get("rows_processed", "unknown"),
+                        entry.get("rows_buffered", "unknown"),
+                        entry.get("events_dropped", "unknown"),
+                    )
+                )
+                + " |"
+            )
+    else:
+        lines.append(
+            "- BigQuery flush status and rows processed: unavailable in this campaign file."
+        )
+    return lines
 
 
 def generate(directory: Path | None = None) -> str:
@@ -20,8 +152,10 @@ def generate(directory: Path | None = None) -> str:
     ):
         raise ValueError("Invalid BIGQUERY_TABLE")
     snapshots = sorted((directory / "runs").glob("*.json"))
+    campaigns = list(directory.glob("soak_*.json"))
+    runner_campaigns = [path for path in campaigns if "_server_" not in path.name]
     campaigns = sorted(
-        directory.glob("soak_*.json"), key=lambda path: path.stat().st_mtime_ns
+        runner_campaigns or campaigns, key=lambda path: path.stat().st_mtime_ns
     )
     lines = [
         "# Architecture benchmark report",
@@ -56,13 +190,14 @@ def generate(directory: Path | None = None) -> str:
     lines += ["", "## Latest soak campaign", ""]
     if campaigns:
         campaign = json.loads(campaigns[-1].read_text(encoding="utf-8"))
+        windows = campaign["windows"]
         lines += [
             f"Profile: {_cell(campaign['profile'])}; started: {_cell(campaign['started_at'])}.",
             "",
             "| Window | Requests | P95 ms | Correlation % | Blocked | 429 | 507 |",
             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
-        for window in campaign["windows"]:
+        for window in windows:
             lines.append(
                 "| "
                 + " | ".join(
@@ -80,8 +215,27 @@ def generate(directory: Path | None = None) -> str:
                 + " |"
             )
     else:
+        windows = []
         lines.append("No soak campaign available.")
+    lines += _findings(windows)
     lines += [
+        "",
+        "## Production Readiness Checklist (Sandbox vs. Enterprise GCP)",
+        "",
+        (
+            "No live validation in `t-mobile-geap-sbox` is established by this report. "
+            "Check deployment-specific evidence before marking any item complete."
+        ),
+        "",
+        "| Capability | Sandbox / lab evidence | Enterprise GCP next steps |",
+        "| --- | --- | --- |",
+        "| Sidecar W3C | Separate local HTTP agent/MCP processes tested; Cloud Run sidecar not verified here. | Validate end-to-end propagation, service identity and isolation in the deployed environment. |",
+        "| Hybrid Log Views | Lab strategy and logical views tested locally; no proof of live IAM isolation. | Configure and verify real log access controls, retention and monitoring. |",
+        "| Model Armor Guardrails | Deterministic local simulation; not managed Google Cloud Model Armor or a mandatory perimeter. | Evaluate managed Model Armor, enforced routing, policies and access controls. |",
+        "| DLP redaction | Pattern-based lab masking tested locally; not a comprehensive managed DLP guarantee. | Evaluate managed Sensitive Data Protection and validate policies against real data classifications. |",
+        "| BigQuery fallback | Local file fallback and mocked insert tests; live sandbox streaming/fallback not verified here. | Grant least-privilege IAM, validate direct streaming, deduplication and durable replay. |",
+        "| Cloud Trace / Monitoring | Direct exporters are disabled in the sandbox configuration. | Enable and validate native Cloud Trace gRPC and custom Monitoring descriptors with required permissions. |",
+        "| VPC Service Controls | Not configured or validated by this lab. | Design and test service perimeters and supported integrations before enforcement. |",
         "",
         "## BigQuery",
         "",
