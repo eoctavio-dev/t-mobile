@@ -1,8 +1,11 @@
+import asyncio
 import json
 import os
+import socket
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -16,19 +19,30 @@ from scripts import soak_campaign
 class SoakTests(unittest.IsolatedAsyncioTestCase):
     async def test_profiles_and_campaign_windows(self) -> None:
         steady = soak_campaign.plan("steady_enterprise", 0, 3)
-        self.assertEqual(len(steady), 20)
-        self.assertEqual(sum(case["prompt"] != "invoice" for case in steady), 3)
-        self.assertEqual({case["team"] for case in steady}, set(soak_campaign.TEAMS))
-        surge = soak_campaign.plan("traffic_surge_and_attack", 2, 4)
-        self.assertGreater(
-            len(surge), len(soak_campaign.plan("traffic_surge_and_attack", 0, 4))
+        self.assertEqual(len(steady), 3)
+        self.assertEqual(sum(case["prompt"] != "invoice" for case in steady), 1)
+        self.assertEqual(
+            {
+                case["team"]
+                for index in range(4)
+                for case in soak_campaign.plan("steady_enterprise", index, 4)
+            },
+            set(soak_campaign.TEAMS),
         )
+        surge = soak_campaign.plan("traffic_surge_and_attack", 2, 4)
+        self.assertEqual(len(surge), 3)
+        self.assertEqual(len(soak_campaign.plan("traffic_surge_and_attack", 0, 4)), 2)
         self.assertEqual(
             {case["logging"] for case in surge},
             {"centralized_sinks", "hybrid_log_views"},
         )
         self.assertEqual(
-            {case["mode"] for case in surge if case["prompt"] != "invoice"},
+            {
+                case["mode"]
+                for index in range(4)
+                for case in soak_campaign.plan("traffic_surge_and_attack", index, 4)
+                if case["prompt"] != "invoice"
+            },
             {"enforce", "audit_only"},
         )
         self.assertEqual(
@@ -87,9 +101,90 @@ class SoakTests(unittest.IsolatedAsyncioTestCase):
             )
             saved = json.loads(Path(result["path"]).read_text())
         self.assertEqual(len(saved["windows"]), 2)
-        self.assertEqual(saved["windows"][0]["blocked"], 3)
+        self.assertEqual(saved["windows"][0]["blocked"], 1)
         self.assertEqual(saved["windows"][0]["correlation_rate_pct"], 100)
-        self.assertEqual(saved["windows"][0]["mcp_spikes"], 17)
+        self.assertEqual(saved["windows"][0]["mcp_spikes"], 2)
+
+    async def test_transient_network_retries_for_gateway_and_flush(self) -> None:
+        for error in (
+            urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, "temporary")),
+            httpx.ConnectError("[Errno -3] Temporary failure in name resolution"),
+            httpx.ConnectError("All connection attempts failed"),
+        ):
+            for path in ("/gateway/v1/invoke", "/telemetry/flush-bigquery"):
+                client = mock.AsyncMock()
+                client.post.side_effect = [error] * 4 + [httpx.Response(200)]
+                with (
+                    self.subTest(error=type(error).__name__, path=path),
+                    mock.patch(
+                        "scripts.soak_campaign.asyncio.sleep",
+                        new_callable=mock.AsyncMock,
+                    ) as sleep,
+                ):
+                    response = await soak_campaign._post(client, path, json={})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(client.post.await_count, 5)
+                self.assertEqual(
+                    sleep.await_args_list, [mock.call(x) for x in (0.5, 1.0, 2.0, 4.0)]
+                )
+
+    async def test_permanent_and_exhausted_network_errors_are_reported(self) -> None:
+        for error, attempts in (
+            (urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, "not found")), 1),
+            (httpx.ConnectError("CERTIFICATE_VERIFY_FAILED"), 1),
+            (httpx.ConnectError("Temporary failure in name resolution"), 5),
+        ):
+            client = mock.AsyncMock()
+            client.post.side_effect = error
+            with (
+                self.subTest(error=error),
+                mock.patch(
+                    "scripts.soak_campaign.asyncio.sleep", new_callable=mock.AsyncMock
+                ) as sleep,
+                self.assertRaises(type(error)),
+            ):
+                await soak_campaign._post(client, "/gateway/v1/invoke", json={})
+            self.assertEqual(client.post.await_count, attempts)
+            self.assertEqual(sleep.await_count, attempts - 1)
+
+    async def test_window_concurrency_is_bounded(self) -> None:
+        active = 0
+        peak = 0
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            nonlocal active, peak
+            if request.url.path == "/telemetry/flush-bigquery":
+                return httpx.Response(200, json={"status": "empty"})
+            active += 1
+            peak = max(peak, active)
+            await asyncio.sleep(0.01)
+            active -= 1
+            body = json.loads(request.content)
+            if body["prompt"] != "invoice":
+                return httpx.Response(403, json={"verdict": "BLOCKED"})
+            return httpx.Response(200, json={"verdict": "ALLOWED"})
+
+        original = httpx.AsyncClient
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(
+                soak_campaign.httpx,
+                "AsyncClient",
+                side_effect=lambda **kw: original(
+                    transport=httpx.MockTransport(handler), **kw
+                ),
+            ),
+        ):
+            await soak_campaign.run_campaign(
+                "http://localhost",
+                "",
+                "traffic_surge_and_attack",
+                1,
+                1,
+                Path(tmp),
+                windows=1,
+            )
+        self.assertEqual(peak, 2)
 
     async def test_invalid_configuration_and_http_error(self) -> None:
         with self.assertRaises(ValueError):
@@ -156,6 +251,26 @@ class SoakTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Architecture benchmark report", report.json()["markdown"])
         self.assertIn("steady_enterprise", report.json()["markdown"])
         self.assertEqual(len(stored["windows"]), 1)
+
+
+class SoakCliTests(unittest.TestCase):
+    def test_cloud_run_url_is_used_without_gcloud(self) -> None:
+        with (
+            mock.patch.dict(
+                os.environ,
+                {"CLOUD_RUN_URL": "http://localhost:8080", "TOKEN": ""},
+                clear=True,
+            ),
+            mock.patch("scripts.e2e_probe._gcloud") as gcloud,
+            mock.patch(
+                "scripts.soak_campaign.run_campaign",
+                new_callable=mock.AsyncMock,
+                return_value={"path": "/tmp/result.json"},
+            ) as campaign,
+        ):
+            self.assertEqual(soak_campaign.main(["--duration-minutes", "1"]), 0)
+        self.assertEqual(campaign.await_args.args[:2], ("http://localhost:8080", ""))
+        gcloud.assert_not_called()
 
 
 class SinkAndReportTests(unittest.TestCase):

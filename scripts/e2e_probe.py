@@ -23,6 +23,8 @@ from pathlib import Path
 
 import httpx
 
+RETRY_DELAYS = (0.5, 1.0, 2.0, 4.0)
+
 
 def _gcloud(*args: str) -> str:
     result = subprocess.run(
@@ -45,7 +47,7 @@ def _connection(args: argparse.Namespace) -> tuple[str, str]:
             "describe",
             "agent-observability-service",
             "--project",
-            args.project,
+            args.project or _configured_project(),
             "--region",
             args.region,
             "--format=value(status.url)",
@@ -77,6 +79,18 @@ def _connection(args: argparse.Namespace) -> tuple[str, str]:
     return url.rstrip("/"), token
 
 
+def _configured_project() -> str:
+    result = subprocess.run(
+        ["gcloud", "config", "get-value", "project"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    value = result.stdout.strip()
+    return value if value and value != "(unset)" else "t-mobile-geap-sbox"
+
+
 def _transient_url_error(error: urllib.error.URLError) -> bool:
     reason = error.reason
     if isinstance(reason, ssl.SSLError):
@@ -100,13 +114,16 @@ def _transient_url_error(error: urllib.error.URLError) -> bool:
                 "timed out",
                 "connection reset",
                 "connection refused",
+                "all connection attempts failed",
+                "network is unreachable",
+                "no route to host",
             )
         )
     return False
 
 
 def _fetch(request: urllib.request.Request, expected_status: int) -> tuple[bytes, str]:
-    for attempt in range(3):
+    for attempt in range(len(RETRY_DELAYS) + 1):
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
                 if response.status != expected_status:
@@ -118,7 +135,7 @@ def _fetch(request: urllib.request.Request, expected_status: int) -> tuple[bytes
             with error:
                 if error.code == expected_status:
                     return error.read(), error.headers.get("Content-Type", "")
-                if error.code not in {502, 503, 504} or attempt == 2:
+                if error.code not in {502, 503, 504} or attempt >= 2:
                     body = error.read().decode("utf-8", errors="replace")
                     raise ValueError(
                         f"{request.full_url}: HTTP {error.code}: {body}"
@@ -131,14 +148,14 @@ def _fetch(request: urllib.request.Request, expected_status: int) -> tuple[bytes
                 )
             time.sleep(delay)
         except urllib.error.URLError as error:
-            if not _transient_url_error(error) or attempt == 2:
+            if not _transient_url_error(error) or attempt == len(RETRY_DELAYS):
                 raise ValueError(
                     f"{request.full_url}: network error: {error.reason}"
                 ) from error
-            delay = 2**attempt * 2
+            delay = RETRY_DELAYS[attempt]
             print(
                 f"Retrying {request.full_url} after network error {error.reason} "
-                f"in {delay}s (attempt {attempt + 2}/3)",
+                f"in {delay}s (attempt {attempt + 2}/{len(RETRY_DELAYS) + 1})",
                 file=sys.stderr,
             )
             time.sleep(delay)
@@ -542,9 +559,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default=os.getenv("AGENT_URL"))
     parser.add_argument("--token", default=os.getenv("TOKEN"))
-    parser.add_argument(
-        "--project", default=os.getenv("PROJECT_ID", "t-mobile-geap-sbox")
-    )
+    parser.add_argument("--project", default=os.getenv("PROJECT_ID") or None)
     parser.add_argument("--region", default=os.getenv("REGION", "us-central1"))
     subparsers = parser.add_subparsers(dest="command", required=True)
     for name in (

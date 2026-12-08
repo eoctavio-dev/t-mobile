@@ -485,6 +485,8 @@ fallback ni el simulador local. La URL se elige con `--base-url`, `AGENT_URL`,
 `gcloud`. El token debe
 tener audiencia aceptada y permiso de invocación. No lo publiques ni lo guardes
 en archivos. `PROJECT_ID` y `REGION` seleccionan el servicio al resolver la URL.
+Sin `PROJECT_ID` ni `--project`, se usa el proyecto configurado en `gcloud`,
+o `t-mobile-geap-sbox` si está vacío.
 
 ```bash
 make probe-w3c
@@ -504,10 +506,10 @@ El argumento opcional `--token` existe para automatización, pero puede quedar
 visible en la lista de procesos; evita usarlo en máquinas compartidas.
 `probe-governance` genera tráfico para payments y cyber y espera brevemente la
 ingestión; falla si no hay entradas, están truncadas o los equipos no coinciden.
-Los probes reintentan respuestas HTTP 502, 503 y 504 y errores transitorios de
-DNS o conexión hasta tres intentos, esperando 2 y 4 segundos; un error final
-incluye la URL y el detalle. Los errores DNS permanentes y de TLS no se
-reintentan. Los POST pueden
+Los probes reintentan respuestas HTTP 502, 503 y 504 hasta tres intentos,
+esperando 2 y 4 segundos. Los probes y campañas reintentan errores transitorios
+de DNS o conexión hasta cuatro veces, con esperas de 0,5, 1, 2 y 4 segundos.
+Los errores DNS permanentes y de TLS no se reintentan. Los POST pueden
 ejecutarse más de una vez si el servidor procesa una solicitud antes del error.
 `probe-chain` ejecuta los nueve probes en secuencia y guarda un snapshot sin
 credenciales en `${DATASET_DIR:-/tmp/datasets}/runs`; si `datasets/` existe y
@@ -519,8 +521,8 @@ snapshot de éxito.
 ## Campañas y reporte (v0.12)
 
 `make soak-run` ejecuta tráfico sintético por el gateway durante cinco minutos,
-en ventanas de 15 segundos. Usa `AGENT_URL` y `TOKEN` del entorno o resuelve
-Cloud Run y un token mediante `gcloud`; para local puede usarse
+en ventanas de 15 segundos. Resuelve la URL igual que los probes (`--base-url`,
+`AGENT_URL`, `CLOUD_RUN_URL` o `gcloud`) y usa `TOKEN` o `gcloud`; para local puede usarse
 `AGENT_URL=http://127.0.0.1:8080 TOKEN=''`. Por ejemplo:
 
 ```bash
@@ -530,15 +532,19 @@ make soak-run PROFILE=otel_drift_incident
 make final-report
 ```
 
-`steady_enterprise` envía 20 peticiones por ventana, 3 ataques en modo
-enforce. `traffic_surge_and_attack` incrementa el tamaño de las ráfagas hasta
-48 y compara errores simulados entre sinks centrales e híbridos, con ataques
-en ambos modos. `otel_drift_incident` alterna una fase W3C, una fase degradada
+`steady_enterprise` envía tres peticiones por ventana, una de ataque en modo
+enforce. `traffic_surge_and_attack` sube de dos a tres peticiones y compara
+errores simulados entre sinks centrales e híbridos, con ataques en ambos modos.
+Como máximo dos peticiones se ejecutan simultáneamente y los equipos rotan
+entre ventanas. `otel_drift_incident` alterna una fase W3C, una fase degradada
 y recuperación. Los picos MCP son los efectivamente observados, no se fuerzan;
 los rechazos 429/507 dependen de la concurrencia y las cuotas simuladas.
 Las ventanas miden P95 de respuestas HTTP 200 y correlación entre esas mismas
-respuestas; muestran por separado bloqueos y rechazos. La duración puede
-exceder lo solicitado si una ventana tarda más que su intervalo.
+respuestas; muestran por separado bloqueos y rechazos. `duration_ms` mide la
+ventana hasta completar el flush. La carga busca mantener ventanas inferiores a
+3 segundos, pero la red, los reintentos y el servicio pueden superar ese valor;
+la duración de la campaña puede exceder lo solicitado si una ventana tarda
+más que su intervalo.
 El JSON se guarda incrementalmente en `${DATASET_DIR:-/tmp/datasets}`; las
 ventanas se envían a `/telemetry/flush-bigquery` y la última recibida aparece
 en el overview y `/ui` de esa instancia, junto con hasta 50 ventanas recientes
