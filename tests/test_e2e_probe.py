@@ -5,6 +5,7 @@ import socket
 import tempfile
 import unittest
 import urllib.error
+from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -35,12 +36,12 @@ class ProbeTests(unittest.TestCase):
                 e2e_probe._request("http://localhost", "", "/health"), {"ok": True}
             )
         self.assertEqual(urlopen.call_count, 2)
-        sleep.assert_called_once_with(2)
+        sleep.assert_called_once_with(0.5)
         self.assertIn("Temporary failure in name resolution", output.getvalue())
 
     def test_dns_retry_exhaustion_and_permanent_dns_failure(self) -> None:
         for reason, attempts, delays in (
-            (socket.gaierror(socket.EAI_AGAIN, "temporary"), 3, [2, 4]),
+            (socket.gaierror(socket.EAI_AGAIN, "temporary"), 5, [0.5, 1, 2, 4]),
             (socket.gaierror(socket.EAI_NONAME, "not found"), 1, []),
         ):
             with (
@@ -85,6 +86,29 @@ class ProbeTests(unittest.TestCase):
                 .args[0]
                 .full_url.startswith("https://agent.example/")
             )
+
+    def test_project_resolution_uses_config_or_sandbox_default(self) -> None:
+        for configured, expected in (
+            ("", "t-mobile-geap-sbox"),
+            ("my-project", "my-project"),
+        ):
+            with (
+                self.subTest(configured=configured),
+                mock.patch.dict(os.environ, {}, clear=True),
+                mock.patch("scripts.e2e_probe.subprocess.run") as run,
+                mock.patch(
+                    "scripts.e2e_probe._gcloud", return_value="https://service.example"
+                ) as gcloud,
+            ):
+                run.return_value.stdout = configured
+                args = Namespace(
+                    base_url=None, token="", project=None, region="us-central1"
+                )
+                self.assertEqual(
+                    e2e_probe._connection(args)[0], "https://service.example"
+                )
+                self.assertIn(expected, gcloud.call_args.args)
+                run.assert_called_once()
 
     def test_transient_http_error_retries_then_succeeds(self) -> None:
         error = urllib.error.HTTPError(
