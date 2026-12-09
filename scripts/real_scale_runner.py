@@ -26,6 +26,8 @@ else:
 LOGGING = ("centralized_sinks", "decentralized_sinks", "hybrid_log_views")
 OTEL = ("w3c_full_otel", "partial_otel", "broken_otel")
 TEAMS = ("payments", "network", "cyber", "support")
+RETRY_DELAYS = (0.25, 0.5, 1.0)
+RETRY_STATUSES = {429, 502, 503, 504}
 
 
 class TokenBucket:
@@ -192,25 +194,54 @@ async def run(
                         "plan_index": plan_index,
                         "seed": seed,
                         "trace_id": trace_id,
+                        "token_usage_source": None,
+                        "retries": 0,
                     }
+                    for field in ("input_tokens", "output_tokens", "total_tokens"):
+                        row[field] = None
                     started = time.monotonic()
                     try:
                         bearer = await credentials.get()
-                        for attempt in range(2):
+                        retries = 0
+                        refreshed = False
+                        while True:
                             headers.pop("Authorization", None)
                             if bearer:
                                 headers["Authorization"] = f"Bearer {bearer}"
                             await bucket.acquire()
                             request_started = time.monotonic()
-                            response = await client.post(
-                                "/gateway/v1/invoke", json=payload, headers=headers
-                            )
+                            try:
+                                response = await client.post(
+                                    "/gateway/v1/invoke", json=payload, headers=headers
+                                )
+                            except (
+                                httpx.ConnectError,
+                                httpx.ConnectTimeout,
+                                httpx.ReadTimeout,
+                            ):
+                                if retries >= len(RETRY_DELAYS):
+                                    raise
+                                await asyncio.sleep(RETRY_DELAYS[retries])
+                                retries += 1
+                                row["retries"] = retries
+                                continue
                             row["http_latency_ms"] = round(
                                 (time.monotonic() - request_started) * 1000, 2
                             )
-                            if response.status_code != 401 or attempt == 1:
-                                break
-                            bearer = await credentials.get(rejected=bearer)
+                            row["http_status"] = response.status_code
+                            if response.status_code == 401 and not refreshed:
+                                bearer = await credentials.get(rejected=bearer)
+                                refreshed = True
+                                continue
+                            if response.status_code in RETRY_STATUSES and retries < len(
+                                RETRY_DELAYS
+                            ):
+                                await asyncio.sleep(RETRY_DELAYS[retries])
+                                retries += 1
+                                row["retries"] = retries
+                                continue
+                            break
+                        row["retries"] = retries
                         body = response.json()
                         if not isinstance(body, dict):
                             raise TypeError("Gateway response is not a JSON object")
@@ -225,6 +256,14 @@ async def run(
                         )
                         traces = remote_trace_ids(body.get("tools_executed"))
                         debug = body.get("telemetry_debug")
+                        if isinstance(debug, dict):
+                            for field in (
+                                "input_tokens",
+                                "output_tokens",
+                                "total_tokens",
+                            ):
+                                row[field] = debug.get(field)
+                            row["token_usage_source"] = debug.get("token_usage_source")
                         correlated = None
                         if isinstance(debug, dict) and traces is not None:
                             correlated = debug.get(
@@ -250,6 +289,11 @@ async def run(
                             remote_observed=traces is not None,
                             accepted=accepted,
                         )
+                        if response.status_code in RETRY_STATUSES:
+                            row["error"] = f"HTTPStatus{response.status_code}"
+                    except json.JSONDecodeError as error:
+                        row.update(accepted=False, error="NonJSONResponse")
+                        print(f"{agent}: NonJSONResponse: {error}", file=sys.stderr)
                     except (
                         httpx.HTTPError,
                         TypeError,
@@ -299,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
             "::1",
         }:
             raise ValueError("Scale runner requires HTTPS except on loopback")
-        output = args.output or Path(os.getenv("DATASET_DIR", "/tmp/datasets")) / (
+        output = args.output or Path(os.getenv("DATASET_DIR", "datasets")) / (
             f"real_scale_{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}.jsonl"
         )
         result = asyncio.run(

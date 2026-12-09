@@ -172,6 +172,13 @@ class RealOtlpIntegrationTests(unittest.TestCase):
         self.assertEqual(len(rows), 18)
         self.assertTrue(all(row["seed"] == 101 for row in rows))
         self.assertTrue(all(row["accepted"] and row["remote_observed"] for row in rows))
+        self.assertTrue(
+            all(
+                row["token_usage_source"] == "estimated_utf8_bytes_div_4"
+                and row["total_tokens"] == row["input_tokens"] + row["output_tokens"]
+                for row in rows
+            )
+        )
         self.assertEqual(
             len({(row["logging_strategy"], row["otel_strategy"]) for row in rows}), 9
         )
@@ -201,6 +208,14 @@ class RealOtlpIntegrationTests(unittest.TestCase):
             )
             attributes = {item.key: item.value.string_value for item in span.attributes}
             self.assertEqual(attributes["armor.verdict"], verdict)
+            values = {item.key: item.value for item in span.attributes}
+            self.assertTrue(values["lab.gen_ai.usage.is_estimated"].bool_value)
+            input_tokens = values["gen_ai.usage.input_tokens"].int_value
+            output_tokens = values["gen_ai.usage.output_tokens"].int_value
+            self.assertEqual(
+                values["gen_ai.usage.total_tokens"].int_value,
+                input_tokens + output_tokens,
+            )
             if verdict == "BLOCKED":
                 self.assertEqual(span.status.code, 2)
         for span in spans:
