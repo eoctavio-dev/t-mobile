@@ -236,9 +236,9 @@ las trazas no se enviarán a Cloud Trace. Terraform también configura
 `ENABLE_CLOUD_MONITORING=false` en ambos contenedores para evitar exportaciones
 gRPC rechazadas por IAM; los paneles usan métricas basadas en logs. Habilitar
 el exportador directo requiere permisos y no concede IAM automáticamente.
-La configuración del Collector está en `infra/otel/otel-collector-config.yaml`;
-debe ejecutarse por separado. Su integración en Cloud Run todavía no está
-implementada ni validada en GCP.
+La configuración del Collector está en `infra/otel/otel-collector-config.yaml`.
+La exportación OTLP no usa el exporter en memoria ni garantiza la entrega:
+requiere Collector y permisos de escritura en Cloud Trace.
 
 Los logs salen por **stdout**, una línea JSON por evento (`app/logging_gcp.py`):
 
@@ -323,7 +323,7 @@ herramienta; los `mcp_span_id` son distintos de `agent_span_id`.
 
 ### Sidecar en Cloud Run
 
-Terraform ejecuta `agent` y `mcp-sidecar` en la misma instancia de
+Terraform ejecuta `agent`, `mcp-sidecar` y `otel-collector` en la misma instancia de
 `agent-observability-service`. El sidecar escucha en `127.0.0.1:8081`; el
 agente espera a que pase su probe `/health` antes de iniciar. El tráfico entre
 contenedores no pasa por el proxy IAM de Cloud Run ni requiere `setIamPolicy`.
@@ -331,11 +331,19 @@ La entrada al servicio agente sigue protegida por IAM. `MCP_FORWARD_AUTH=false`
 evita reenviar la credencial entrante al sidecar HTTP; tampoco debe configurarse
 `MCP_AUTH_TOKEN` para esa URL, pues los tokens requieren HTTPS.
 
-Ambos contenedores usan `ENABLE_CLOUD_TRACE=false`: las trazas se propagan y
-los logs incluyen sus identificadores, pero los spans no se exportan a Cloud
-Trace. El backend actual los conserva en memoria, por lo que procesos de larga
-duración o benchmarks grandes pueden aumentar el consumo de memoria. El agente
-tiene 1 GiB de memoria y 1 CPU; esto no garantiza ausencia de OOM.
+Ambos contenedores desactivan el exporter directo con `ENABLE_CLOUD_TRACE=false`
+y activan OTLP/HTTP hacia el Collector local. El Collector aplica tail sampling:
+prioriza errores y veredictos BLOCKED/FLAGGED y muestrea el 10 % del tráfico
+restante. Límites de memoria, fallos de red, plazos o permisos aún pueden causar
+pérdida: las políticas no garantizan entrega. La validación del exportador
+Google Cloud y los permisos IAM sigue pendiente en GCP real.
+El agente usa 2 CPU/2 GiB, MCP 1 CPU/1 GiB y el Collector 1 CPU/512 MiB;
+Cloud Run usa de 1 a 10 instancias y CPU activa fuera de solicitudes. Esto
+genera costos incluso sin tráfico y no garantiza ausencia de OOM.
+
+`make deploy` y `make update` construyen y suben las imágenes del agente y del
+Collector. El Collector necesita `cloudtrace.traces.patch`; la escritura en
+BigQuery también requiere permisos existentes. Terraform no los concede.
 
 Se mantiene el servicio independiente `mock-mcp-server` para pruebas aisladas;
 no participa en el camino del sidecar. Su exportación de Cloud Trace se puede
@@ -578,6 +586,52 @@ consultas BigQuery y Cloud Log Analytics. `make probe-bigquery` comprueba el
 flush y `make probe-soak` ejecuta dos ventanas; ambos se incluyen en la cadena.
 Como todas las rutas de gobernanza, requieren controles externos de acceso;
 no convierten el gateway simulado en un perímetro de seguridad.
+
+## Escala instrumentada (v0.13)
+
+`make real-scale-50k` envía 50.000 solicitudes con identificadores de agente
+distintos y distribuidos entre las nueve combinaciones, no 50.000 solicitudes
+por combinación. El ejecutor limita el inicio de solicitudes HTTP a 75/s y 40
+workers por defecto; los reintentos tras HTTP 401 también consumen el límite.
+Los límites se aplican al proceso ejecutor, no a todas las instancias o a las
+escrituras de Cloud Logging, Trace o BigQuery. Una corrida completa tarda al
+menos unos 11 minutos y puede generar consumo y costos significativos.
+
+Para la prueba local, inicia MCP con `SCALE_MODE=true make run-mcp` y, en otra
+terminal, el agente con `SCALE_MODE=true MCP_MODE=remote
+MCP_SERVER_URL=http://127.0.0.1:8081 MCP_FORWARD_AUTH=false make run`.
+Para exportar spans, configura también un Collector accesible y
+`ENABLE_OTEL_COLLECTOR=true` en ambos procesos.
+
+```bash
+# Primero, una prueba pequeña contra un servicio autorizado:
+AGENT_URL=https://SERVICE_URL make real-scale-50k AGENTS=18 CONCURRENCY=4 RPS=10
+# Para servicio local sin autenticación:
+AGENT_URL=http://127.0.0.1:8080 TOKEN='' make real-scale-50k AGENTS=18
+```
+
+La URL usa `AGENT_URL`, `CLOUD_RUN_URL` o `gcloud`; la CLI también admite
+`--base-url`. Sin `TOKEN`, `gcloud` obtiene y renueva el token OIDC cada 12
+minutos o ante HTTP 401. Un `TOKEN` inicial no vacío también se renueva mediante
+`gcloud`; `TOKEN=''` desactiva la autenticación para pruebas locales. No
+publiques el token ni lo pases como argumento visible en procesos.
+
+Los identificadores `agent-00001` a `agent-50000` son perfiles simulados, no
+identidades autenticadas ni agentes independientes. El modelo, las herramientas,
+Model Armor y estrategias de logging siguen siendo simulaciones del laboratorio.
+En `SCALE_MODE=true` se eliminan esperas y cuotas simuladas, se miden tiempos
+HTTP reales y se hacen llamadas reales al MCP remoto; no implica integración con
+servicios gestionados de Model Armor ni garantiza aislamiento por equipo.
+`w3c_full_otel` propaga contexto, `partial_otel` lo omite hacia MCP y
+`broken_otel` omite la exportación de spans de aplicación para ese patrón.
+
+Los resultados JSONL se escriben en `DATASET_DIR`, sin tokens ni prompts, con
+tiempos HTTP, veredictos y correlación observada por IDs devueltos; no prueban
+ingestión en Cloud Trace. En escala, cada proceso intenta volcar sus eventos a
+BigQuery cada 10 segundos y al salir. Un fallback a disco o evento expulsado se
+registra como advertencia: el disco de Cloud Run es efímero y no se reproduce
+automáticamente. La ejecución de 50.000 solicitudes, Cloud Run y los servicios
+gestionados no se han validado en este entorno.
 
 ## Cierre operativo (v0.12.02)
 

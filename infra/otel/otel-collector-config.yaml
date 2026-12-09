@@ -36,7 +36,7 @@ processors:
 
 exporters:
   googlecloud:
-    project: t-mobile-geap-sbox
+    project: ${env:GCP_PROJECT_ID:-t-mobile-geap-sbox}
     log:
       default_log_name: otel-collector-traces
   debug:

@@ -8,10 +8,10 @@ from fastapi.responses import JSONResponse, Response
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract
 
-from app import governance_views, mcp_tools, telemetry
+from app import bigquery_sink, governance_views, mcp_tools, telemetry
 from mcp_server import tools
 
-app = FastAPI()
+app = FastAPI(lifespan=bigquery_sink.scale_lifespan)
 logger = logging.getLogger("agent-observability-lab.mcp-server")
 
 
@@ -97,7 +97,17 @@ async def _dispatch(
             try:
                 with telemetry.tracer.start_as_current_span(
                     "mcp.rpc.tools_call", context=parent
-                ):
+                ) as span:
+                    span.set_attribute("mcp.tool", name)
+                    for metadata_key, attribute in (
+                        ("agent_id", "agent.id"),
+                        ("team_id", "team.id"),
+                        ("otel_strategy", "otel.strategy"),
+                        ("logging_strategy", "logging.strategy"),
+                    ):
+                        value = metadata.get(metadata_key)
+                        if isinstance(value, str):
+                            span.set_attribute(attribute, value)
                     result = await tools.call_tool(name, arguments, metadata)
                 response = {"jsonrpc": "2.0", "id": request_id, "result": result}
             except Exception as error:  # noqa: BLE001 - JSON-RPC server boundary

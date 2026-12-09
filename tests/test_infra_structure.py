@@ -202,17 +202,24 @@ class TerraformStructureTests(unittest.TestCase):
         self.assertRegex(agent, r'name\s*=\s*"mcp-sidecar"')
         self.assertIn('value = "http://127.0.0.1:8081"', agent)
         self.assertIn('name  = "MCP_FORWARD_AUTH"\n        value = "false"', agent)
-        self.assertIn('depends_on = ["mcp-sidecar"]', agent)
+        self.assertIn('depends_on = ["mcp-sidecar", "otel-collector"]', agent)
         self.assertIn('name  = "PORT"\n        value = "8081"', agent)
         self.assertEqual(
             agent.count('name  = "ENABLE_CLOUD_MONITORING"\n        value = "false"'),
             2,
         )
         agent_container = agent.split('name  = "mcp-sidecar"')[0]
-        self.assertRegex(agent_container, r'cpu\s*=\s*"1"')
-        self.assertRegex(agent_container, r'memory\s*=\s*"1Gi"')
-        sidecar_container = agent.split('name  = "mcp-sidecar"')[1]
-        self.assertRegex(sidecar_container, r'memory\s*=\s*"512Mi"')
+        self.assertRegex(agent_container, r'cpu\s*=\s*"2"')
+        self.assertRegex(agent_container, r'memory\s*=\s*"2Gi"')
+        sidecar_container = agent.split('name  = "mcp-sidecar"')[1].split(
+            'name  = "otel-collector"'
+        )[0]
+        self.assertRegex(sidecar_container, r'memory\s*=\s*"1Gi"')
+        self.assertIn('name  = "otel-collector"', agent)
+        self.assertRegex(agent, r"max_instance_request_concurrency\s*=\s*80")
+        self.assertRegex(agent, r"min_instance_count\s*=\s*1")
+        self.assertRegex(agent, r"max_instance_count\s*=\s*10")
+        self.assertEqual(agent.count('name  = "ENABLE_OTEL_COLLECTOR"'), 2)
         self.assertIn("value = tostring(var.mcp_enable_cloud_trace)", compute)
         self.assertNotIn('resource "google_cloud_run_v2_service_iam_member"', compute)
         self.assertIn('output "mcp_server_url"', active_tf("outputs.tf"))
@@ -258,6 +265,7 @@ class LifecycleScriptTests(unittest.TestCase):
         )
         self.assertLess(out.index("docker build"), out.index("docker push"))
         self.assertLess(out.index("docker push"), out.rindex("apply"))
+        self.assertIn("Dockerfile.otel", out)
         self.assertNotIn("gcloud builds submit", out)
         self.assertIn("apply -auto-approve", out)
 

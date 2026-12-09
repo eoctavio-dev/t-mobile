@@ -3,6 +3,7 @@ import logging
 import os
 import random
 import re
+import time
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -109,13 +110,26 @@ async def _run_local_tool(
     with telemetry.tracer.start_as_current_span(
         f"mcp.tool.{tool_name}", context=parent
     ) as span:
+        span.set_attribute("agent.id", profile.agent_id)
+        span.set_attribute("team.id", profile.team_id)
+        span.set_attribute("mcp.tool", tool_name)
+        if otel_strategy:
+            span.set_attribute("otel.strategy", otel_strategy)
+        if logging_strategy:
+            span.set_attribute("logging.strategy", logging_strategy)
         span_context = span.get_span_context()
         trace_id = format(span_context.trace_id, "032x")
         span_id = format(span_context.span_id, "016x")
 
-        latency_ms, had_spike = sample_latency(tool_name)
+        started = time.perf_counter()
+        latency_ms, had_spike = (
+            (0.0, False) if settings.scale_mode() else sample_latency(tool_name)
+        )
         span.set_attribute("mcp.tool.had_spike", had_spike)
-        await asyncio.sleep(latency_ms / 1000)
+        if not settings.scale_mode():
+            await asyncio.sleep(latency_ms / 1000)
+        else:
+            latency_ms = (time.perf_counter() - started) * 1000
 
         record = dlp.build_log_record(
             severity="INFO",
@@ -264,12 +278,14 @@ class RemoteHttpMCPClient:
             },
         }
         try:
+            started = time.perf_counter()
             async with httpx.AsyncClient(timeout=10.0) as client:
                 response = await client.post(
                     f"{self.server_url}/mcp/rpc", json=payload, headers=outbound_headers
                 )
                 response.raise_for_status()
                 body = response.json()
+            remote_latency = (time.perf_counter() - started) * 1000
         except httpx.HTTPStatusError as error:
             if error.response.status_code != 403:
                 raise
@@ -309,6 +325,10 @@ class RemoteHttpMCPClient:
         if not isinstance(result, dict):
             raise TypeError("MCP JSON-RPC response has no result")
         tool_result = ToolResult.model_validate(result.get("tool_result"))
+        if settings.scale_mode():
+            tool_result = tool_result.model_copy(
+                update={"latency_ms": round(remote_latency, 2)}
+            )
         record = result.get("log_payload")
         if (
             tool_result.tool != tool_name

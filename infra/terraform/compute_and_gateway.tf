@@ -1,5 +1,6 @@
 locals {
-  image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/agent-observability-service:${var.image_tag}"
+  image           = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/agent-observability-service:${var.image_tag}"
+  collector_image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/otel-collector:${var.image_tag}"
 }
 
 resource "google_cloud_run_v2_service" "mcp_server" {
@@ -11,7 +12,6 @@ resource "google_cloud_run_v2_service" "mcp_server" {
 
   template {
     service_account = var.runtime_service_account != null ? var.runtime_service_account : google_service_account.runtime.email
-
     scaling {
       min_instance_count = 0
       max_instance_count = 5
@@ -60,26 +60,28 @@ resource "google_cloud_run_v2_service" "agent" {
   deletion_protection = false
 
   template {
-    service_account = var.runtime_service_account != null ? var.runtime_service_account : google_service_account.runtime.email
+    service_account                  = var.runtime_service_account != null ? var.runtime_service_account : google_service_account.runtime.email
+    max_instance_request_concurrency = 80
 
     scaling {
-      min_instance_count = 0
-      max_instance_count = 5
+      min_instance_count = 1
+      max_instance_count = 10
     }
 
     containers {
       name       = "agent"
       image      = local.image
-      depends_on = ["mcp-sidecar"]
+      depends_on = ["mcp-sidecar", "otel-collector"]
 
       ports {
         container_port = 8080
       }
 
       resources {
+        cpu_idle = false
         limits = {
-          cpu    = "1"
-          memory = "1Gi"
+          cpu    = "2"
+          memory = "2Gi"
         }
       }
 
@@ -108,6 +110,14 @@ resource "google_cloud_run_v2_service" "agent" {
       env {
         name  = "ENABLE_CLOUD_MONITORING"
         value = "false"
+      }
+      env {
+        name  = "ENABLE_OTEL_COLLECTOR"
+        value = "true"
+      }
+      env {
+        name  = "SCALE_MODE"
+        value = "true"
       }
       env {
         name  = "GCP_PROJECT_ID"
@@ -144,8 +154,10 @@ resource "google_cloud_run_v2_service" "agent" {
       image = local.image
 
       resources {
+        cpu_idle = false
         limits = {
-          memory = "512Mi"
+          cpu    = "1"
+          memory = "1Gi"
         }
       }
 
@@ -187,12 +199,44 @@ resource "google_cloud_run_v2_service" "agent" {
         value = "false"
       }
       env {
+        name  = "ENABLE_OTEL_COLLECTOR"
+        value = "true"
+      }
+      env {
+        name  = "SCALE_MODE"
+        value = "true"
+      }
+      env {
         name  = "GCP_PROJECT_ID"
         value = var.project_id
       }
       env {
         name  = "OTEL_SERVICE_NAME"
         value = "mock-mcp-server"
+      }
+    }
+
+    containers {
+      name  = "otel-collector"
+      image = local.collector_image
+
+      env {
+        name  = "GCP_PROJECT_ID"
+        value = var.project_id
+      }
+
+      resources {
+        cpu_idle = false
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+      }
+
+      startup_probe {
+        tcp_socket {
+          port = 4317
+        }
       }
     }
   }

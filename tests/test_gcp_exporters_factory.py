@@ -104,6 +104,22 @@ class SettingsTests(unittest.TestCase):
 
 
 class TracerFactoryTests(unittest.TestCase):
+    def test_broken_strategy_is_not_exported(self) -> None:
+        provider, exporter = telemetry.build_tracer_provider("memory", "p", "svc")
+        provider.shutdown()
+        provider = telemetry.TracerProvider()
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(telemetry.StrategyBatchSpanProcessor(exporter))
+        with provider.get_tracer("test").start_as_current_span("broken") as span:
+            span.set_attribute("otel.strategy", "broken_otel")
+        with provider.get_tracer("test").start_as_current_span("partial") as span:
+            span.set_attribute("otel.strategy", "partial_otel")
+        provider.force_flush()
+        provider.shutdown()
+        self.assertEqual(
+            [span.name for span in exporter.get_finished_spans()], ["partial"]
+        )
+
     def test_collector_exports_spans_to_configured_http_endpoint(self) -> None:
         for endpoint in (None, "http://localhost:9000/v1/traces"):
             env = {"ENABLE_OTEL_COLLECTOR": "true", "ENABLE_CLOUD_TRACE": "false"}

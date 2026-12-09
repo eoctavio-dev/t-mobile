@@ -17,6 +17,34 @@ from scripts import soak_campaign
 
 
 class SoakTests(unittest.IsolatedAsyncioTestCase):
+    async def test_scale_lifespan_flushes_on_shutdown(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"SCALE_MODE": "true"}),
+            mock.patch(
+                "app.bigquery_sink.flush",
+                return_value={"status": "inserted", "rows_processed": 1},
+            ) as flush,
+        ):
+            async with bigquery_sink.scale_lifespan(app):
+                pass
+        flush.assert_called_once()
+
+    async def test_periodic_scale_flush_warns_on_dropped_events(self) -> None:
+        with (
+            mock.patch(
+                "app.bigquery_sink.asyncio.sleep",
+                side_effect=[None, asyncio.CancelledError],
+            ),
+            mock.patch(
+                "app.bigquery_sink.flush",
+                return_value={"status": "inserted", "events_dropped": True},
+            ),
+            self.assertLogs(bigquery_sink.logger, level="WARNING") as logs,
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await bigquery_sink._periodic_scale_flush()
+        self.assertIn("incomplete", logs.output[0])
+
     async def test_profiles_and_campaign_windows(self) -> None:
         steady = soak_campaign.plan("steady_enterprise", 0, 3)
         self.assertEqual(len(steady), 3)
@@ -279,6 +307,29 @@ class SinkAndReportTests(unittest.TestCase):
             governance_views._export_events.clear()
             governance_views._sequence = 0
         bigquery_sink._cursor = 0
+
+    def test_report_summarizes_real_scale_observations(self) -> None:
+        rows = [
+            {
+                "logging_strategy": "hybrid_log_views",
+                "otel_strategy": "w3c_full_otel",
+                "accepted": True,
+                "correlated": True,
+                "http_latency_ms": 12.5,
+            },
+            {
+                "logging_strategy": "hybrid_log_views",
+                "otel_strategy": "w3c_full_otel",
+                "accepted": False,
+                "correlated": None,
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "real_scale_20261209.jsonl"
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            report = architecture_report.generate(Path(tmp))
+        self.assertIn("hybrid_log_views | w3c_full_otel | 2 | 1 | 1/1 | 12.5", report)
+        self.assertIn("not Cloud Trace ingestion", report)
 
     def test_insert_and_fallback_are_incremental_and_do_not_export_prompts(
         self,

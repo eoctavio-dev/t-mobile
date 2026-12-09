@@ -6,12 +6,14 @@ from fastapi import FastAPI
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.propagate import set_global_textmap
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
+from opentelemetry.trace import Span
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+from starlette.types import Scope
 
 from app import logging_gcp, settings
 
@@ -19,6 +21,23 @@ SERVICE_NAME = settings.otel_service_name()
 LOGGER_NAME = "agen-simulator.mcp"
 
 fallback_logger = logging.getLogger(f"{SERVICE_NAME}.telemetry")
+
+
+class StrategyBatchSpanProcessor(BatchSpanProcessor):
+    def on_end(self, span: ReadableSpan) -> None:
+        if span.attributes and span.attributes.get("otel.strategy") == "broken_otel":
+            return
+        super().on_end(span)
+
+
+def _strategy_hook(span: Span, scope: Scope, *args: object) -> None:
+    if span and span.is_recording():
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
+        strategy = headers.get(b"x-otel-strategy")
+        if strategy is None and headers.get(b"x-arch-pattern") == b"broken_otel":
+            strategy = b"broken_otel"
+        if strategy:
+            span.set_attribute("otel.strategy", strategy.decode("latin-1"))
 
 
 def build_tracer_provider(
@@ -38,7 +57,7 @@ def build_tracer_provider(
 
         provider = TracerProvider(resource=resource)
         provider.add_span_processor(
-            BatchSpanProcessor(
+            StrategyBatchSpanProcessor(
                 OTLPSpanExporter(
                     endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
                     or "http://127.0.0.1:4318/v1/traces"
@@ -100,4 +119,10 @@ def emit_log(record: dict[str, object]) -> None:
 
 
 def instrument(app: FastAPI) -> None:
-    FastAPIInstrumentor.instrument_app(app, tracer_provider=tracer_provider)
+    FastAPIInstrumentor.instrument_app(
+        app,
+        tracer_provider=tracer_provider,
+        server_request_hook=_strategy_hook,
+        client_request_hook=_strategy_hook,
+        client_response_hook=_strategy_hook,
+    )

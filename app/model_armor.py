@@ -5,6 +5,7 @@ import time
 from collections.abc import Mapping
 
 from opentelemetry.trace import Span
+from opentelemetry.trace.status import Status, StatusCode
 
 from app import dlp, settings, telemetry
 
@@ -83,6 +84,10 @@ def decision(
     verdict = (
         "ALLOWED" if rule is None else "BLOCKED" if mode == "enforce" else "FLAGGED"
     )
+    if verdict != "ALLOWED":
+        span.set_attribute("armor.verdict", verdict)
+    if verdict == "BLOCKED":
+        span.set_status(Status(StatusCode.ERROR))
     context = span.get_span_context()
     trace_id = f"{context.trace_id:032x}"
     span_id = f"{context.span_id:016x}"
