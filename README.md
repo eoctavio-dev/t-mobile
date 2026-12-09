@@ -611,8 +611,15 @@ Para exportar spans, configura también un Collector accesible y
 # Primero, una prueba pequeña contra un servicio autorizado:
 AGENT_URL=https://SERVICE_URL make real-scale-50k AGENTS=18 CONCURRENCY=4 RPS=10
 # Para servicio local sin autenticación:
-AGENT_URL=http://127.0.0.1:8080 TOKEN='' make real-scale-50k AGENTS=18
+AGENT_URL=http://127.0.0.1:8080 TOKEN='' make real-scale-50k AGENTS=18 SEED=101
 ```
+
+`SEED` (por defecto 42, o `--seed` en la CLI) reproduce el plan de agentes,
+patrones y ataques. Cada identificador conserva el equipo fijo asignado por el
+servidor; solo varía su orden. El JSONL incluye la semilla, el índice del plan,
+el indicador de ataque y el modo Armor; con concurrencia, las filas pueden
+completarse en otro orden. Las trazas usan entropía criptográfica independiente
+de la semilla, y los tiempos y resultados de red no son reproducibles.
 
 La URL usa `AGENT_URL`, `CLOUD_RUN_URL` o `gcloud`; la CLI también admite
 `--base-url`. Sin `TOKEN`, `gcloud` obtiene y renueva el token OIDC cada 12

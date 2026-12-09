@@ -5,11 +5,13 @@ import asyncio
 import json
 import math
 import os
+import random
 import re
 import secrets
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -72,16 +74,42 @@ class IdentityToken:
             return self.token
 
 
-def identity(index: int) -> tuple[str, str, str, str]:
+def identity(index: int) -> tuple[str, str]:
     if not 0 <= index < 50000:
         raise ValueError("Agent index must be between 0 and 49999")
-    combination = index % 9
     return (
         f"agent-{index + 1:05d}",
         f"team-{TEAMS[index % len(TEAMS)]}",
-        LOGGING[combination // len(OTEL)],
-        OTEL[combination % len(OTEL)],
     )
+
+
+@dataclass(frozen=True)
+class PlannedRequest:
+    agent_id: str
+    team_id: str
+    logging_strategy: str
+    otel_strategy: str
+    attack: bool
+    armor_mode: str
+
+
+def execution_plan(agents: int, seed: int) -> list[PlannedRequest]:
+    if not 1 <= agents <= 50000:
+        raise ValueError("Agents must be 1..50000")
+    rng = random.Random(seed)
+    indices = list(range(agents))
+    rng.shuffle(indices)
+    patterns = [(logging, otel) for logging in LOGGING for otel in OTEL]
+    rng.shuffle(patterns)
+    assignments = (patterns * ((agents + len(patterns) - 1) // len(patterns)))[:agents]
+    rng.shuffle(assignments)
+    plan = []
+    for index, (logging, otel) in zip(indices, assignments, strict=True):
+        agent, team = identity(index)
+        attack = rng.random() < 0.02
+        mode = "audit_only" if attack and rng.random() < 0.5 else "enforce"
+        plan.append(PlannedRequest(agent, team, logging, otel, attack, mode))
+    return plan
 
 
 def traceparent() -> str:
@@ -119,24 +147,29 @@ async def run(
     concurrency: int,
     rate: float,
     output: Path,
+    seed: int = 42,
 ) -> dict[str, object]:
     if not 1 <= agents <= 50000 or not 1 <= concurrency <= 500:
         raise ValueError("Agents must be 1..50000 and concurrency 1..500")
     bucket = TokenBucket(rate)
     credentials = IdentityToken(token)
+    plan = execution_plan(agents, seed)
     output.parent.mkdir(parents=True, exist_ok=True)
-    pending: asyncio.Queue[int | None] = asyncio.Queue(maxsize=concurrency * 2)
+    pending: asyncio.Queue[tuple[int, PlannedRequest] | None] = asyncio.Queue(
+        maxsize=concurrency * 2
+    )
     counts = {"requests": 0, "accepted": 0, "failed": 0}
     async with httpx.AsyncClient(base_url=url, timeout=300) as client:
         with output.open("x", encoding="utf-8") as file:
 
             async def worker() -> None:
-                while (index := await pending.get()) is not None:
-                    agent, team, logging, otel = identity(index)
+                while (item := await pending.get()) is not None:
+                    plan_index, planned = item
+                    agent, team = planned.agent_id, planned.team_id
+                    logging, otel = planned.logging_strategy, planned.otel_strategy
                     parent = traceparent()
                     trace_id = parent.split("-")[1]
-                    attack = index % 50 == 0
-                    mode = "audit_only" if attack and index % 100 == 0 else "enforce"
+                    attack, mode = planned.attack, planned.armor_mode
                     headers = {
                         "traceparent": parent,
                         "X-Logging-Strategy": logging,
@@ -154,6 +187,10 @@ async def run(
                         "team_id": team,
                         "logging_strategy": logging,
                         "otel_strategy": otel,
+                        "attack": attack,
+                        "armor_mode": mode,
+                        "plan_index": plan_index,
+                        "seed": seed,
                         "trace_id": trace_id,
                     }
                     started = time.monotonic()
@@ -232,11 +269,11 @@ async def run(
             async with asyncio.TaskGroup() as group:
                 for _ in range(concurrency):
                     group.create_task(worker())
-                for index in range(agents):
-                    await pending.put(index)
+                for index, planned in enumerate(plan):
+                    await pending.put((index, planned))
                 for _ in range(concurrency):
                     await pending.put(None)
-    return {**counts, "output": str(output)}
+    return {**counts, "output": str(output), "seed": seed}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -244,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--agents", type=int, default=50000)
     parser.add_argument("--concurrency", type=int, default=40)
     parser.add_argument("--rate-limit-rps", type=float, default=75.0)
+    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--base-url", default=os.getenv("AGENT_URL"))
     parser.add_argument("--token", default=os.getenv("TOKEN"))
     parser.add_argument("--project", default=os.getenv("PROJECT_ID") or None)
@@ -272,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.concurrency,
                 args.rate_limit_rps,
                 output,
+                args.seed,
             )
         )
         print(json.dumps(result))
