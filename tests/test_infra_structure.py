@@ -40,6 +40,34 @@ def balanced(text: str) -> bool:
 
 
 class TerraformStructureTests(unittest.TestCase):
+    def test_collector_tail_sampling_pipeline(self) -> None:
+        config = yaml.safe_load(
+            (ROOT / "infra" / "otel" / "otel-collector-config.yaml").read_text()
+        )
+        receivers = config["receivers"]["otlp"]["protocols"]
+        self.assertEqual(receivers["http"]["endpoint"], "0.0.0.0:4318")
+        self.assertEqual(receivers["grpc"]["endpoint"], "0.0.0.0:4317")
+        processors = config["processors"]
+        sampling = processors["tail_sampling"]
+        self.assertEqual(sampling["decision_wait"], "5s")
+        self.assertEqual(sampling["num_traces"], 50000)
+        policies = {policy["name"]: policy for policy in sampling["policies"]}
+        self.assertEqual(
+            policies["errors-100pct"]["status_code"]["status_codes"], ["ERROR"]
+        )
+        self.assertEqual(
+            policies["armor-blocked-100pct"]["string_attribute"],
+            {"key": "armor.verdict", "values": ["BLOCKED", "FLAGGED"]},
+        )
+        self.assertEqual(
+            policies["healthy-traffic-10pct"]["probabilistic"]["sampling_percentage"],
+            10,
+        )
+        self.assertEqual(
+            config["service"]["pipelines"]["traces"]["processors"],
+            ["memory_limiter", "tail_sampling", "batch"],
+        )
+
     def test_all_terraform_files_exist_and_are_balanced(self) -> None:
         for name in TF_FILES:
             with self.subTest(name):

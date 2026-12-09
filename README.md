@@ -218,6 +218,8 @@ Variables de entorno (se leen al iniciar):
 | `GCP_PROJECT_ID`    | `lab`                    | Proyecto usado en `projects/<id>/traces/<trace_id>` y en los exporters. |
 | `OTEL_SERVICE_NAME` | `agent-observability-lab`| `service.name` de los recursos OTel.                            |
 | `ENABLE_CLOUD_TRACE` | `true`                  | `false` desactiva la exportación de Cloud Trace y conserva spans en memoria. |
+| `ENABLE_OTEL_COLLECTOR` | `false`               | `true` exporta trazas por OTLP/HTTP al Collector y tiene precedencia sobre el backend de trazas. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://127.0.0.1:4318/v1/traces` | URL completa de exportación OTLP/HTTP. |
 | `ENABLE_CLOUD_MONITORING` | `false`           | `true` activa el exportador periódico de métricas de Cloud Monitoring para el backend `gcp`. |
 | `DATASET_DIR`       | `/tmp/datasets`          | Directorio de salida para los archivos de benchmark. |
 
@@ -234,6 +236,9 @@ las trazas no se enviarán a Cloud Trace. Terraform también configura
 `ENABLE_CLOUD_MONITORING=false` en ambos contenedores para evitar exportaciones
 gRPC rechazadas por IAM; los paneles usan métricas basadas en logs. Habilitar
 el exportador directo requiere permisos y no concede IAM automáticamente.
+La configuración del Collector está en `infra/otel/otel-collector-config.yaml`;
+debe ejecutarse por separado. Su integración en Cloud Run todavía no está
+implementada ni validada en GCP.
 
 Los logs salen por **stdout**, una línea JSON por evento (`app/logging_gcp.py`):
 

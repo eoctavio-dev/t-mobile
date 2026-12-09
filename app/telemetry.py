@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 
 from fastapi import FastAPI
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -30,6 +31,21 @@ def build_tracer_provider(
     """
     memory_exporter = InMemorySpanExporter()
     resource = Resource.create({"service.name": service_name})
+    if settings.enable_otel_collector():
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+            OTLPSpanExporter,
+        )
+
+        provider = TracerProvider(resource=resource)
+        provider.add_span_processor(
+            BatchSpanProcessor(
+                OTLPSpanExporter(
+                    endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+                    or "http://127.0.0.1:4318/v1/traces"
+                )
+            )
+        )
+        return provider, memory_exporter
     if backend == "gcp" and not settings.enable_cloud_trace():
         fallback_logger.warning(
             "Cloud Trace export disabled by ENABLE_CLOUD_TRACE; using memory"

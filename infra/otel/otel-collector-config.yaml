@@ -1,0 +1,50 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+  tail_sampling:
+    decision_wait: 5s
+    num_traces: 50000
+    expected_new_traces_per_sec: 100
+    policies:
+      - name: errors-100pct
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: armor-blocked-100pct
+        type: string_attribute
+        string_attribute:
+          key: armor.verdict
+          values: [BLOCKED, FLAGGED]
+      - name: healthy-traffic-10pct
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 10
+  batch:
+    send_batch_size: 1024
+    send_batch_max_size: 2048
+    timeout: 5s
+
+exporters:
+  googlecloud:
+    project: t-mobile-geap-sbox
+    log:
+      default_log_name: otel-collector-traces
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, tail_sampling, batch]
+      exporters: [googlecloud, debug]
