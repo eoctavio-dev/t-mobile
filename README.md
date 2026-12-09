@@ -17,6 +17,10 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
+Para ejecutar las pruebas, y después de actualizar el repositorio si cambiaron
+las dependencias, instala también los requisitos de desarrollo en ese mismo
+entorno virtual: `python -m pip install -r requirements-dev.txt`.
+
 ## Ejecutar el servicio
 
 ```bash
