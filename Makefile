@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling docker-build docker-smoke deploy update destroy demo-client soak-run final-report closeout probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
+.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling real-scale-50k docker-build docker-smoke deploy update destroy demo-client soak-run final-report closeout probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
 
 IMAGE ?= agent-observability-lab:local
 STAGE ?= v0.09
@@ -8,6 +8,9 @@ DEMO_CLIENT_ARGS ?=
 PROFILE ?= traffic_surge_and_attack
 DURATION ?= 5
 INTERVAL ?= 15
+AGENTS ?= 50000
+CONCURRENCY ?= 40
+RPS ?= 75
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -44,6 +47,9 @@ benchmark-matrix:
 
 benchmark-scaling:
 	$(PYTHON) scripts/benchmark_scaling.py
+
+real-scale-50k:
+	$(PYTHON) scripts/real_scale_runner.py --agents "$(AGENTS)" --concurrency "$(CONCURRENCY)" --rate-limit-rps "$(RPS)"
 
 demo-client:
 	$(PYTHON) scripts/external_client.py $(DEMO_CLIENT_ARGS)

@@ -17,6 +17,20 @@ def enable_cloud_trace() -> bool:
     return value == "true"
 
 
+def enable_otel_collector() -> bool:
+    value = os.getenv("ENABLE_OTEL_COLLECTOR", "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("ENABLE_OTEL_COLLECTOR must be true or false")
+    return value == "true"
+
+
+def scale_mode() -> bool:
+    value = os.getenv("SCALE_MODE", "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("SCALE_MODE must be true or false")
+    return value == "true"
+
+
 def enable_cloud_monitoring() -> bool:
     value = os.getenv("ENABLE_CLOUD_MONITORING", "false").strip().lower()
     if value not in {"true", "false"}:

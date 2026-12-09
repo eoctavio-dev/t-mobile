@@ -67,7 +67,8 @@ async def call_tool(
     )
     if not metadata.get("structured_logs", True):
         rpc_log = dlp.strip_correlation(rpc_log)
-    telemetry.emit_log(rpc_log)
+    if not settings.scale_mode():
+        telemetry.emit_log(rpc_log)
     return {
         "content": [{"type": "text", "text": json.dumps(result["result"])}],
         "isError": False,

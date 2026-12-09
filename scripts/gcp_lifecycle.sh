@@ -69,6 +69,10 @@ build_image() {
   run gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
   run docker build -t "${uri}" "${ROOT}"
   run docker push "${uri}"
+  local collector_uri="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/otel-collector:${tag}"
+  log "Building and pushing ${collector_uri}"
+  run docker build -f "${ROOT}/Dockerfile.otel" -t "${collector_uri}" "${ROOT}"
+  run docker push "${collector_uri}"
 }
 
 cmd_deploy() {

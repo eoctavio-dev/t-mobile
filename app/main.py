@@ -12,6 +12,7 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.context import Context
 from opentelemetry.propagate import extract, inject
+from opentelemetry.trace.status import Status, StatusCode
 
 from app import (
     architecture_report,
@@ -23,12 +24,13 @@ from app import (
     mcp_tools,
     metrics,
     model_armor,
+    settings,
     strategies,
     telemetry,
     ui_console,
 )
 from app.agent_engine import DeterministicModelAdapter
-from app.agents import AGENTS
+from app.agents import AGENTS, resolve_agent
 from app.model import (
     AgentProfile,
     AgentRequest,
@@ -42,8 +44,7 @@ LATENCY_JITTER = 0.5
 TRACEPARENT_PATTERN = re.compile(r"^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$")
 
 ENGINE = DeterministicModelAdapter()
-
-app = FastAPI()
+app = FastAPI(lifespan=bigquery_sink.scale_lifespan)
 telemetry.instrument(app)
 
 
@@ -148,7 +149,7 @@ async def benchmark_scaling(
 
 @app.post("/gateway/v1/invoke")
 async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Response:
-    profile = AGENTS.get(request.agent_id)
+    profile = resolve_agent(request.agent_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Agent not found")
     mode = http_request.headers.get("x-model-armor-mode", "enforce").strip().lower()
@@ -156,6 +157,22 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
         raise HTTPException(status_code=400, detail="Invalid X-Model-Armor-Mode")
 
     with telemetry.tracer.start_as_current_span("model_armor.gateway") as span:
+        span.set_attribute("team.id", profile.team_id)
+        span.set_attribute("agent.id", profile.agent_id)
+        span.set_attribute(
+            "otel.strategy",
+            http_request.headers.get("x-otel-strategy")
+            or (
+                "broken_otel"
+                if http_request.headers.get("x-arch-pattern") == "broken_otel"
+                else "w3c_full_otel"
+            ),
+        )
+        span.set_attribute(
+            "logging.strategy",
+            http_request.headers.get("x-logging-strategy", "hybrid_log_views"),
+        )
+        span.set_attribute("armor.verdict", "ALLOWED")
         started = time.perf_counter()
         input_rule = model_armor.inspect_input(request.prompt)
         input_verdict = model_armor.decision(
@@ -226,7 +243,7 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
 async def invoke_agent(
     agent_id: str, request: AgentRequest, http_request: Request
 ) -> AgentResponse:
-    profile = AGENTS.get(agent_id)
+    profile = resolve_agent(agent_id)
     if profile is None:
         raise HTTPException(status_code=404, detail=f"Agent '{agent_id}' not found")
 
@@ -243,7 +260,7 @@ async def invoke_agent(
         )
 
     started = time.perf_counter()
-    status = combo.logging.admit(profile.agent_id)
+    status = None if settings.scale_mode() else combo.logging.admit(profile.agent_id)
     if status is not None:
         metrics.record_request(
             team_id=profile.team_id,
@@ -263,7 +280,8 @@ async def invoke_agent(
         status = 500
         raise
     finally:
-        combo.logging.release()
+        if not settings.scale_mode():
+            combo.logging.release()
         metrics.inflight(combo.label, -1)
         metrics.record_request(
             team_id=profile.team_id,
@@ -304,6 +322,9 @@ async def _execute(
             hop, context=parent_context
         ) as hop_span:
             hop_span.set_attribute("agent.id", profile.agent_id)
+            hop_span.set_attribute("team.id", profile.team_id)
+            hop_span.set_attribute("otel.strategy", otel.name)
+            hop_span.set_attribute("logging.strategy", combo.logging.name)
             if otel.propagate_to_agent:
                 parent_context = trace.set_span_in_context(hop_span)
             else:
@@ -314,16 +335,21 @@ async def _execute(
     with telemetry.tracer.start_as_current_span(
         "agent.invoke", context=parent_context
     ) as agent_span:
+        agent_span.set_attribute("agent.id", profile.agent_id)
+        agent_span.set_attribute("team.id", profile.team_id)
+        agent_span.set_attribute("otel.strategy", otel.name)
+        agent_span.set_attribute("logging.strategy", combo.logging.name)
         agent_context = agent_span.get_span_context()
         agent_trace_id = trace_id = format(agent_context.trace_id, "032x")
         agent_span_id = span_id = format(agent_context.span_id, "016x")
 
         # Latencia dinámica: base_latency_ms ± LATENCY_JITTER
-        latency_ms = profile.base_latency_ms * random.uniform(
-            1 - LATENCY_JITTER, 1 + LATENCY_JITTER
-        )
         started = time.perf_counter()
-        await asyncio.sleep(latency_ms / 1000)
+        if not settings.scale_mode():
+            latency_ms = profile.base_latency_ms * random.uniform(
+                1 - LATENCY_JITTER, 1 + LATENCY_JITTER
+            )
+            await asyncio.sleep(latency_ms / 1000)
         duration_ms = (time.perf_counter() - started) * 1000
 
         log_payload = dlp.build_log_record(
@@ -357,18 +383,23 @@ async def _execute(
                     arch_pattern=combo.label,
                     reason="broken_trace_context",
                 )
-            result, log_payload = await mcp_tools.run_tool(
-                command.tool_name,
-                profile=profile,
-                prompt=request.prompt,
-                headers=outbound_headers,
-                structured_logs=structured,
-                arch_pattern=combo.label,
-                logging_strategy=combo.logging.name,
-                otel_strategy=otel.name,
-            )
+            try:
+                result, log_payload = await mcp_tools.run_tool(
+                    command.tool_name,
+                    profile=profile,
+                    prompt=request.prompt,
+                    headers=outbound_headers,
+                    structured_logs=structured,
+                    arch_pattern=combo.label,
+                    logging_strategy=combo.logging.name,
+                    otel_strategy=otel.name,
+                )
+            except Exception:
+                agent_span.set_status(Status(StatusCode.ERROR))
+                raise
             if result.get("mcp_fallback"):
                 agent_span.set_attribute("mcp.local_fallback", True)
+                agent_span.set_status(Status(StatusCode.ERROR))
                 metrics.record_loss(
                     team_id=profile.team_id,
                     arch_pattern=combo.label,
@@ -377,8 +408,11 @@ async def _execute(
             tools_executed.append(ToolResult(**result))
             trace_id = str(result["trace_id"])
             span_id = str(result["span_id"])
+        if settings.scale_mode():
+            duration_ms = (time.perf_counter() - started) * 1000
 
-    await combo.logging.dlp_stage(1 + len(plan.commands))
+    if not settings.scale_mode():
+        await combo.logging.dlp_stage(1 + len(plan.commands))
 
     governance_views.emit_request(
         team_id=profile.team_id,

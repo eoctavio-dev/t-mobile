@@ -11,6 +11,49 @@ def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
+def _scale_findings(path: Path) -> list[str]:
+    groups: dict[tuple[str, str], list[dict[str, object]]] = {}
+    with path.open(encoding="utf-8") as file:
+        for line in file:
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise TypeError(f"Invalid real-scale record in {path}")
+            logging = row.get("logging_strategy")
+            otel = row.get("otel_strategy")
+            if not isinstance(logging, str) or not isinstance(otel, str):
+                raise TypeError(f"Missing real-scale strategy in {path}")
+            groups.setdefault((logging, otel), []).append(row)
+    lines = [
+        "",
+        "## Real-scale HTTP observations",
+        "",
+        f"Source: {_cell(path.name)}; trace correlation is based on returned IDs, not Cloud Trace ingestion.",
+        "",
+        "| Logging | OTel | Requests | Accepted | Correlated / observed | HTTP P95 ms |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for (logging, otel), rows in sorted(groups.items()):
+        latencies = sorted(
+            float(row["http_latency_ms"])
+            for row in rows
+            if isinstance(row.get("http_latency_ms"), (float, int))
+            and not isinstance(row.get("http_latency_ms"), bool)
+        )
+        p95 = (
+            round(latencies[math.ceil(0.95 * len(latencies)) - 1], 2)
+            if latencies
+            else "N/A"
+        )
+        observed = sum(isinstance(row.get("correlated"), bool) for row in rows)
+        correlated = sum(row.get("correlated") is True for row in rows)
+        lines.append(
+            f"| {_cell(logging)} | {_cell(otel)} | {len(rows)} | "
+            f"{sum(row.get('accepted') is True for row in rows)} | "
+            f"{correlated}/{observed} | {p95} |"
+        )
+    return lines
+
+
 def _findings(windows: list[dict[str, object]]) -> list[str]:
     lines = ["", "## Trend Analysis & Soak Campaign Findings", ""]
     if not windows:
@@ -161,7 +204,8 @@ def generate(directory: Path | None = None) -> str:
         "# Architecture benchmark report",
         "",
         "Results reflect only files available to this process. Missing stages are not inferred.",
-        "Metrics are synthetic lab measurements, not production capacity or security guarantees.",
+        "Legacy benchmark requests and tool behavior are simulated; they do not establish production capacity or security guarantees.",
+        "The separate real-scale runner measures HTTP traffic and observed trace IDs between agent and MCP processes; Cloud Trace and BigQuery ingestion require independent verification.",
         "",
         "## Stage snapshots",
         "",
@@ -187,6 +231,9 @@ def generate(directory: Path | None = None) -> str:
         )
     if not snapshots:
         lines.append("| No snapshots available | — | — | — | — |")
+    scale_runs = sorted(directory.glob("real_scale_*.jsonl"))
+    if scale_runs:
+        lines += _scale_findings(scale_runs[-1])
     lines += ["", "## Latest soak campaign", ""]
     if campaigns:
         campaign = json.loads(campaigns[-1].read_text(encoding="utf-8"))

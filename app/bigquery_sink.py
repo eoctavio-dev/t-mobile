@@ -1,16 +1,20 @@
 """Export an instance's bounded events and campaign windows to BigQuery or disk."""
 
+import asyncio
 import json
 import logging
 import os
 import re
 import threading
 import uuid
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
 import google.auth
+from fastapi import FastAPI
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import AuthorizedSession
 from pydantic import BaseModel, Field
@@ -42,6 +46,40 @@ class TrendWindow(BaseModel):
 class FlushRequest(BaseModel):
     windows: list[TrendWindow] = Field(default_factory=list, max_length=100)
     campaign_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+async def _periodic_scale_flush() -> None:
+    while True:
+        await asyncio.sleep(10)
+        try:
+            result = await asyncio.to_thread(flush, FlushRequest())
+            if (
+                result.get("events_dropped")
+                or result.get("status") == "buffered_fallback"
+            ):
+                logger.warning("Scale BigQuery flush incomplete: %s", result)
+        except (OSError, ValueError, TypeError):
+            logger.exception("Scale BigQuery flush failed")
+
+
+@asynccontextmanager
+async def scale_lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+    task = (
+        asyncio.create_task(_periodic_scale_flush()) if settings.scale_mode() else None
+    )
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+            result = await asyncio.to_thread(flush, FlushRequest())
+            if (
+                result.get("events_dropped")
+                or result.get("status") == "buffered_fallback"
+            ):
+                logger.warning("Final scale BigQuery flush incomplete: %s", result)
 
 
 def _event_row(event: dict[str, object]) -> dict[str, object]:

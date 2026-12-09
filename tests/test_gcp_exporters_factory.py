@@ -95,8 +95,53 @@ class SettingsTests(unittest.TestCase):
         ):
             settings.enable_cloud_monitoring()
 
+    def test_invalid_collector_flag_fails_explicitly(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"ENABLE_OTEL_COLLECTOR": "maybe"}),
+            self.assertRaisesRegex(ValueError, "ENABLE_OTEL_COLLECTOR"),
+        ):
+            settings.enable_otel_collector()
+
 
 class TracerFactoryTests(unittest.TestCase):
+    def test_broken_strategy_is_not_exported(self) -> None:
+        provider, exporter = telemetry.build_tracer_provider("memory", "p", "svc")
+        provider.shutdown()
+        provider = telemetry.TracerProvider()
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(telemetry.StrategyBatchSpanProcessor(exporter))
+        with provider.get_tracer("test").start_as_current_span("broken") as span:
+            span.set_attribute("otel.strategy", "broken_otel")
+        with provider.get_tracer("test").start_as_current_span("partial") as span:
+            span.set_attribute("otel.strategy", "partial_otel")
+        provider.force_flush()
+        provider.shutdown()
+        self.assertEqual(
+            [span.name for span in exporter.get_finished_spans()], ["partial"]
+        )
+
+    def test_collector_exports_spans_to_configured_http_endpoint(self) -> None:
+        for endpoint in (None, "http://localhost:9000/v1/traces"):
+            env = {"ENABLE_OTEL_COLLECTOR": "true", "ENABLE_CLOUD_TRACE": "false"}
+            if endpoint:
+                env["OTEL_EXPORTER_OTLP_ENDPOINT"] = endpoint
+            with (
+                self.subTest(endpoint=endpoint),
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch(
+                    "opentelemetry.exporter.otlp.proto.http.trace_exporter.OTLPSpanExporter",
+                    return_value=FakeTraceExporter(),
+                ) as exporter,
+            ):
+                provider, _ = telemetry.build_tracer_provider("gcp", "p", "svc")
+                with provider.get_tracer("test").start_as_current_span("test"):
+                    pass
+                provider.force_flush()
+                provider.shutdown()
+            exporter.assert_called_once_with(
+                endpoint=endpoint or "http://127.0.0.1:4318/v1/traces"
+            )
+
     def test_gcp_cloud_trace_can_be_disabled(self) -> None:
         with (
             mock.patch.dict(os.environ, {"ENABLE_CLOUD_TRACE": "false"}),

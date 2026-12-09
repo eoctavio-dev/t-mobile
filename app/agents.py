@@ -1,3 +1,6 @@
+import re
+
+from app import settings
 from app.model import AgentProfile
 
 AGENTS: dict[str, AgentProfile] = {
@@ -45,6 +48,21 @@ AGENTS: dict[str, AgentProfile] = {
         ),
     )
 }
+
+SCALE_TEAMS = ("payments", "network", "cyber", "support")
+
+
+def resolve_agent(agent_id: str) -> AgentProfile | None:
+    profile = AGENTS.get(agent_id)
+    if profile is not None:
+        return profile
+    if settings.scale_mode() and re.fullmatch(r"agent-[0-9]{5}", agent_id):
+        number = int(agent_id[6:])
+        if 1 <= number <= 50000:
+            team = SCALE_TEAMS[(number - 1) % len(SCALE_TEAMS)]
+            template = AGENTS[f"agent-{team}-0001"]
+            return template.model_copy(update={"agent_id": agent_id})
+    return None
 
 
 def register_virtual(count: int) -> list[str]:
