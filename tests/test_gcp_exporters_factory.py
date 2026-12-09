@@ -138,9 +138,9 @@ class TracerFactoryTests(unittest.TestCase):
                     pass
                 provider.force_flush()
                 provider.shutdown()
-            exporter.assert_called_once_with(
-                endpoint=endpoint or "http://127.0.0.1:4318/v1/traces"
-            )
+                exporter.assert_called_once_with(
+                    endpoint=endpoint or "http://127.0.0.1:4318/v1/traces"
+                )
 
     def test_gcp_cloud_trace_can_be_disabled(self) -> None:
         with (
