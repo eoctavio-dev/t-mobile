@@ -12,6 +12,7 @@ AGENTS ?= 50000
 CONCURRENCY ?= 40
 RPS ?= 75
 SEED ?= 42
+BQ_TABLE ?= t-mobile-geap-sbox:telemetry_lab.real_scale_50k
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -50,7 +51,7 @@ benchmark-scaling:
 	$(PYTHON) scripts/benchmark_scaling.py
 
 real-scale-50k:
-	$(PYTHON) scripts/real_scale_runner.py --agents "$(AGENTS)" --concurrency "$(CONCURRENCY)" --rate-limit-rps "$(RPS)" --seed "$(SEED)"
+	$(PYTHON) scripts/real_scale_runner.py --agents "$(AGENTS)" --concurrency "$(CONCURRENCY)" --rate-limit-rps "$(RPS)" --seed "$(SEED)" --bq-table "$(BQ_TABLE)"
 
 demo-client:
 	$(PYTHON) scripts/external_client.py $(DEMO_CLIENT_ARGS)

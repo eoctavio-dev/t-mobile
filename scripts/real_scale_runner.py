@@ -8,6 +8,7 @@ import os
 import random
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -28,6 +29,7 @@ OTEL = ("w3c_full_otel", "partial_otel", "broken_otel")
 TEAMS = ("payments", "network", "cyber", "support")
 RETRY_DELAYS = (0.25, 0.5, 1.0)
 RETRY_STATUSES = {429, 502, 503, 504}
+TOKEN_FIELDS = ("input_tokens", "output_tokens", "total_tokens")
 
 
 class TokenBucket:
@@ -161,6 +163,7 @@ async def run(
         maxsize=concurrency * 2
     )
     counts = {"requests": 0, "accepted": 0, "failed": 0}
+    token_totals: dict[str, int | None] = dict.fromkeys(TOKEN_FIELDS, 0)
     async with httpx.AsyncClient(base_url=url, timeout=300) as client:
         with output.open("x", encoding="utf-8") as file:
 
@@ -193,11 +196,12 @@ async def run(
                         "armor_mode": mode,
                         "plan_index": plan_index,
                         "seed": seed,
+                        "idSeed": str(seed),
                         "trace_id": trace_id,
                         "token_usage_source": None,
                         "retries": 0,
                     }
-                    for field in ("input_tokens", "output_tokens", "total_tokens"):
+                    for field in TOKEN_FIELDS:
                         row[field] = None
                     started = time.monotonic()
                     try:
@@ -257,11 +261,7 @@ async def run(
                         traces = remote_trace_ids(body.get("tools_executed"))
                         debug = body.get("telemetry_debug")
                         if isinstance(debug, dict):
-                            for field in (
-                                "input_tokens",
-                                "output_tokens",
-                                "total_tokens",
-                            ):
+                            for field in TOKEN_FIELDS:
                                 row[field] = debug.get(field)
                             row["token_usage_source"] = debug.get("token_usage_source")
                         correlated = None
@@ -307,6 +307,18 @@ async def run(
                         )
                     row["latency_ms"] = round((time.monotonic() - started) * 1000, 2)
                     file.write(json.dumps(row) + "\n")
+                    for field in TOKEN_FIELDS:
+                        value = row[field]
+                        current = token_totals[field]
+                        if (
+                            current is not None
+                            and isinstance(value, int)
+                            and not isinstance(value, bool)
+                            and value >= 0
+                        ):
+                            token_totals[field] = current + value
+                        else:
+                            token_totals[field] = None
                     counts["requests"] += 1
                     counts["accepted" if row["accepted"] else "failed"] += 1
 
@@ -317,7 +329,13 @@ async def run(
                     await pending.put((index, planned))
                 for _ in range(concurrency):
                     await pending.put(None)
-    return {**counts, "output": str(output), "seed": seed}
+    return {
+        **counts,
+        **token_totals,
+        "output": str(output),
+        "seed": seed,
+        "idSeed": str(seed),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -326,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concurrency", type=int, default=40)
     parser.add_argument("--rate-limit-rps", type=float, default=75.0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--bq-table", default="")
     parser.add_argument("--base-url", default=os.getenv("AGENT_URL"))
     parser.add_argument("--token", default=os.getenv("TOKEN"))
     parser.add_argument("--project", default=os.getenv("PROJECT_ID") or None)
@@ -333,6 +352,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.bq_table and (
+            args.bq_table.startswith("-") or any(c.isspace() for c in args.bq_table)
+        ):
+            raise ValueError("Invalid BigQuery table identifier")
+        if args.bq_table and not shutil.which("bq"):
+            raise FileNotFoundError("bq is required when --bq-table is specified")
         connection = argparse.Namespace(**vars(args))
         connection.token = ""
         url, _ = e2e_probe._connection(connection)
@@ -357,8 +382,45 @@ def main(argv: list[str] | None = None) -> int:
                 args.seed,
             )
         )
+        if args.bq_table:
+            if (
+                result["requests"] == args.agents
+                and result["accepted"] == args.agents
+                and result["failed"] == 0
+            ):
+                try:
+                    subprocess.run(
+                        [
+                            "bq",
+                            "load",
+                            "--noreplace",
+                            "--schema_update_option=ALLOW_FIELD_ADDITION",
+                            "--source_format=NEWLINE_DELIMITED_JSON",
+                            "--autodetect",
+                            args.bq_table,
+                            str(output),
+                        ],
+                        check=True,
+                        stdout=sys.stderr,
+                    )
+                except (OSError, subprocess.SubprocessError) as error:
+                    result["bq_load_status"] = "failed"
+                    print(json.dumps(result))
+                    print(f"BigQuery load failed: {error}", file=sys.stderr)
+                    return 1
+                result["bq_load_status"] = "loaded"
+            else:
+                result["bq_load_status"] = "skipped_incomplete"
+                print(
+                    "BigQuery load skipped: campaign did not fully succeed",
+                    file=sys.stderr,
+                )
         print(json.dumps(result))
-        return 1 if result["failed"] else 0
+        return (
+            1
+            if result["failed"] or result.get("bq_load_status") == "skipped_incomplete"
+            else 0
+        )
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"Scale run failed: {error}", file=sys.stderr)
         return 1
