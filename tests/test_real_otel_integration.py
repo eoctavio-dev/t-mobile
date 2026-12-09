@@ -151,6 +151,8 @@ class RealOtlpIntegrationTests(unittest.TestCase):
                 "4",
                 "--rate-limit-rps",
                 "75",
+                "--seed",
+                "101",
                 "--base-url",
                 f"http://127.0.0.1:{agent_port}",
                 "--token",
@@ -166,7 +168,9 @@ class RealOtlpIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         rows = [json.loads(line) for line in output.read_text().splitlines()]
+        self.assertEqual(json.loads(result.stdout)["seed"], 101)
         self.assertEqual(len(rows), 18)
+        self.assertTrue(all(row["seed"] == 101 for row in rows))
         self.assertTrue(all(row["accepted"] and row["remote_observed"] for row in rows))
         self.assertEqual(
             len({(row["logging_strategy"], row["otel_strategy"]) for row in rows}), 9

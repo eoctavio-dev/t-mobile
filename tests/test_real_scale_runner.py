@@ -49,7 +49,8 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(401, json={})
             data = json.loads(request.content)
             number = int(data["agent_id"].split("-")[1])
-            _, team, _, otel = runner.identity(number - 1)
+            _, team = runner.identity(number - 1)
+            otel = request.headers["x-otel-strategy"]
             trace = request.headers["traceparent"].split("-")[1]
             audit = request.headers["x-model-armor-mode"] == "audit_only"
             attack = data["prompt"] != "invoice"
@@ -83,23 +84,53 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
             mock.patch("scripts.e2e_probe._gcloud", side_effect=["first", "second"]),
         ):
             output = Path(tmp) / "scale.jsonl"
-            summary = await runner.run("http://localhost", None, 9, 1, 10000, output)
+            summary = await runner.run(
+                "http://localhost", None, 18, 1, 10000, output, seed=76
+            )
             rows = [json.loads(line) for line in output.read_text().splitlines()]
         self.assertEqual(summary["failed"], 0)
-        self.assertEqual(len(seen), 10)
+        self.assertEqual(len(seen), 19)
         self.assertEqual(seen[0].headers["authorization"], "Bearer first")
         self.assertEqual(seen[1].headers["authorization"], "Bearer second")
-        self.assertEqual(len(rows), 9)
-        self.assertEqual(sum(row["correlated"] for row in rows), 3)
+        self.assertEqual(len(rows), 18)
+        self.assertEqual(summary["seed"], 76)
+        self.assertTrue(all(row["seed"] == 76 for row in rows))
+        self.assertEqual(
+            {row["armor_verdict"] for row in rows if row["attack"]},
+            {"BLOCKED", "FLAGGED"},
+        )
+        plan = runner.execution_plan(18, 76)
+        for row in rows:
+            expected = plan[row["plan_index"]]
+            self.assertEqual(row["agent_id"], expected.agent_id)
+            self.assertEqual(row["team_id"], expected.team_id)
+            self.assertEqual(row["logging_strategy"], expected.logging_strategy)
+            self.assertEqual(row["otel_strategy"], expected.otel_strategy)
+            self.assertEqual(row["attack"], expected.attack)
+            self.assertEqual(row["armor_mode"], expected.armor_mode)
 
-    def test_50000_ids_and_nine_balanced_patterns(self) -> None:
-        identities = [runner.identity(index) for index in range(50000)]
-        self.assertEqual(len({entry[0] for entry in identities}), 50000)
-        self.assertEqual(identities[0][0], "agent-00001")
-        self.assertEqual(identities[-1][0], "agent-50000")
-        patterns = Counter((entry[2], entry[3]) for entry in identities)
+    def test_seeded_plan_has_50000_ids_and_nine_balanced_patterns(self) -> None:
+        plan = runner.execution_plan(50000, 42)
+        self.assertEqual(plan, runner.execution_plan(50000, 42))
+        self.assertNotEqual(plan, runner.execution_plan(50000, 99))
+        self.assertEqual(len({entry.agent_id for entry in plan}), 50000)
+        self.assertEqual(runner.identity(0)[0], "agent-00001")
+        self.assertEqual(runner.identity(49999)[0], "agent-50000")
+        patterns = Counter(
+            (entry.logging_strategy, entry.otel_strategy) for entry in plan
+        )
         self.assertEqual(len(patterns), 9)
         self.assertLessEqual(max(patterns.values()) - min(patterns.values()), 1)
+        self.assertEqual(
+            {entry.armor_mode for entry in plan if entry.attack},
+            {"audit_only", "enforce"},
+        )
+        self.assertTrue(
+            all(
+                entry.team_id == runner.identity(int(entry.agent_id[6:]) - 1)[1]
+                for entry in plan
+            )
+        )
         with self.assertRaises(ValueError):
             runner.identity(50000)
 
