@@ -596,7 +596,7 @@ no convierten el gateway simulado en un perímetro de seguridad.
 `make real-scale-50k` envía 50.000 solicitudes con identificadores de agente
 distintos y distribuidos entre las nueve combinaciones, no 50.000 solicitudes
 por combinación. El ejecutor limita el inicio de solicitudes HTTP a 75/s y 40
-workers por defecto; los reintentos tras HTTP 401 también consumen el límite.
+workers por defecto; todos los reintentos también consumen el límite.
 Los límites se aplican al proceso ejecutor, no a todas las instancias o a las
 escrituras de Cloud Logging, Trace o BigQuery. Una corrida completa tarda al
 menos unos 11 minutos y puede generar consumo y costos significativos.
@@ -636,7 +636,23 @@ servicios gestionados de Model Armor ni garantiza aislamiento por equipo.
 `w3c_full_otel` propaga contexto, `partial_otel` lo omite hacia MCP y
 `broken_otel` omite la exportación de spans de aplicación para ese patrón.
 
-Los resultados JSONL se escriben en `DATASET_DIR`, sin tokens ni prompts, con
+Los resultados JSONL se escriben por defecto en `datasets/` relativo al
+directorio actual, o en `DATASET_DIR` si está definido; Git ignora estos
+archivos. No contienen credenciales ni prompts. Los campos `input_tokens`,
+`output_tokens` y `total_tokens` son **estimaciones**, no uso real ni consumo
+facturable: el gateway divide los bytes UTF-8 del prompt y de la respuesta
+simulada entre cuatro, redondeando hacia arriba. Una entrada bloqueada tiene
+salida estimada cero. `token_usage_source` y `lab.gen_ai.usage.is_estimated`
+identifican estas estimaciones en el JSONL y el span, respectivamente; si el
+servicio no las devuelve, los campos del JSONL son nulos.
+
+El ejecutor reintenta hasta tres veces con pausas de 0,25, 0,5 y 1 segundo
+ante errores de conexión o timeout especificados y HTTP 429, 502, 503 o 504.
+Un timeout o error HTTP puede ocurrir después de que el servicio procese la
+petición: no hay deduplicación, por lo que un reintento puede repetir sus
+efectos. También se reintenta una vez tras HTTP 401 con token renovado.
+
+Los resultados incluyen
 tiempos HTTP, veredictos y correlación observada por IDs devueltos; no prueban
 ingestión en Cloud Trace. En escala, cada proceso intenta volcar sus eventos a
 BigQuery cada 10 segundos y al salir. Un fallback a disco o evento expulsado se

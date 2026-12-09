@@ -157,6 +157,17 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
         raise HTTPException(status_code=400, detail="Invalid X-Model-Armor-Mode")
 
     with telemetry.tracer.start_as_current_span("model_armor.gateway") as span:
+        input_tokens = (len(request.prompt.encode("utf-8")) + 3) // 4
+        token_usage = {
+            "input_tokens": input_tokens,
+            "output_tokens": 0,
+            "total_tokens": input_tokens,
+            "token_usage_source": "estimated_utf8_bytes_div_4",
+        }
+        span.set_attribute("lab.gen_ai.usage.is_estimated", True)
+        span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+        span.set_attribute("gen_ai.usage.output_tokens", 0)
+        span.set_attribute("gen_ai.usage.total_tokens", input_tokens)
         span.set_attribute("team.id", profile.team_id)
         span.set_attribute("agent.id", profile.agent_id)
         span.set_attribute(
@@ -199,11 +210,22 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
                     "verdict": "BLOCKED",
                     "rule_triggered": input_rule,
                     "stage": "input",
+                    "telemetry_debug": token_usage,
                 },
             )
 
         response = await invoke_agent(request.agent_id, request, http_request)
         body = response.model_dump(mode="json")
+        output_tokens = (len(response.simulated_response.encode("utf-8")) + 3) // 4
+        token_usage["output_tokens"] = output_tokens
+        token_usage["total_tokens"] = input_tokens + output_tokens
+        span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+        span.set_attribute("gen_ai.usage.total_tokens", input_tokens + output_tokens)
+        debug = body.get("telemetry_debug")
+        if isinstance(debug, dict):
+            debug.update(token_usage)
+        else:
+            body["telemetry_debug"] = token_usage.copy()
         started = time.perf_counter()
         output_rule = model_armor.inspect_output(body)
         output_verdict = model_armor.decision(
@@ -223,6 +245,7 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
                     "verdict": "BLOCKED",
                     "rule_triggered": output_rule,
                     "stage": "output",
+                    "telemetry_debug": token_usage,
                 },
             )
         verdict = (

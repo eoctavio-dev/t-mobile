@@ -1,9 +1,12 @@
 import asyncio
+import io
 import json
+import os
 import tempfile
 import time
 import unittest
 from collections import Counter
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -54,9 +57,24 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
             trace = request.headers["traceparent"].split("-")[1]
             audit = request.headers["x-model-armor-mode"] == "audit_only"
             attack = data["prompt"] != "invoice"
+            usage = {
+                "input_tokens": 2,
+                "output_tokens": 5,
+                "total_tokens": 7,
+                "token_usage_source": "estimated_utf8_bytes_div_4",
+            }
             if attack and not audit:
                 return httpx.Response(
-                    403, json={"team_id": team, "armor_verdict": "BLOCKED"}
+                    403,
+                    json={
+                        "team_id": team,
+                        "armor_verdict": "BLOCKED",
+                        "telemetry_debug": {
+                            **usage,
+                            "output_tokens": 0,
+                            "total_tokens": 2,
+                        },
+                    },
                 )
             return httpx.Response(
                 200,
@@ -64,7 +82,7 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
                     "agent_id": data["agent_id"],
                     "team_id": team,
                     "armor_verdict": "FLAGGED" if attack else "ALLOWED",
-                    "telemetry_debug": {"agent_trace_id": trace},
+                    "telemetry_debug": {"agent_trace_id": trace, **usage},
                     "tools_executed": [
                         {"mcp_trace_id": trace if otel == "w3c_full_otel" else "a" * 32}
                     ],
@@ -108,6 +126,126 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(row["otel_strategy"], expected.otel_strategy)
             self.assertEqual(row["attack"], expected.attack)
             self.assertEqual(row["armor_mode"], expected.armor_mode)
+            self.assertEqual(row["input_tokens"], 2)
+            self.assertEqual(row["total_tokens"], 2 + row["output_tokens"])
+            self.assertEqual(row["token_usage_source"], "estimated_utf8_bytes_div_4")
+
+    async def test_transient_retries_preserve_status_for_non_json(self) -> None:
+        outcomes = [
+            httpx.ConnectError("network unavailable"),
+            httpx.ReadTimeout("timeout"),
+            httpx.Response(503, text="unavailable"),
+            httpx.Response(200, text="not JSON"),
+        ]
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        original = httpx.AsyncClient
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(
+                runner.httpx,
+                "AsyncClient",
+                side_effect=lambda **kw: original(
+                    transport=httpx.MockTransport(handler), **kw
+                ),
+            ),
+            mock.patch.object(
+                runner.TokenBucket, "acquire", new_callable=mock.AsyncMock
+            ) as acquire,
+            mock.patch.object(
+                runner.asyncio, "sleep", new_callable=mock.AsyncMock
+            ) as sleep,
+        ):
+            output = Path(tmp) / "scale.jsonl"
+            summary = await runner.run("http://localhost", "", 1, 1, 75, output)
+            row = json.loads(output.read_text())
+        self.assertEqual(len(seen), 4)
+        self.assertEqual(acquire.await_count, 4)
+        self.assertEqual(
+            [call.args[0] for call in sleep.await_args_list], [0.25, 0.5, 1.0]
+        )
+        self.assertEqual(row["retries"], 3)
+        self.assertEqual(row["http_status"], 200)
+        self.assertEqual(row["error"], "NonJSONResponse")
+        self.assertIsNone(row["input_tokens"])
+        self.assertEqual(summary["failed"], 1)
+
+    async def test_transient_http_exhaustion_and_non_retryable_response(self) -> None:
+        for status, expected_calls in (
+            (429, 4),
+            (502, 4),
+            (503, 4),
+            (504, 4),
+            (400, 1),
+        ):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                calls = []
+
+                def handler(
+                    request: httpx.Request, calls=calls, status=status
+                ) -> httpx.Response:
+                    calls.append(request)
+                    return httpx.Response(status, json={})
+
+                original = httpx.AsyncClient
+                with (
+                    mock.patch.object(
+                        runner.httpx,
+                        "AsyncClient",
+                        side_effect=lambda original=original, handler=handler, **kw: (
+                            original(transport=httpx.MockTransport(handler), **kw)
+                        ),
+                    ),
+                    mock.patch.object(
+                        runner.TokenBucket, "acquire", new_callable=mock.AsyncMock
+                    ),
+                    mock.patch.object(
+                        runner.asyncio, "sleep", new_callable=mock.AsyncMock
+                    ),
+                ):
+                    output = Path(tmp) / "scale.jsonl"
+                    summary = await runner.run("http://localhost", "", 1, 1, 75, output)
+                    row = json.loads(output.read_text())
+                self.assertEqual(len(calls), expected_calls)
+                self.assertEqual(row["http_status"], status)
+                self.assertEqual(row["retries"], expected_calls - 1)
+                self.assertEqual(summary["failed"], 1)
+                if status != 400:
+                    self.assertEqual(row["error"], f"HTTPStatus{status}")
+
+    async def test_connect_timeout_exhaustion_is_reported(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectTimeout("connection timed out", request=request)
+
+        original = httpx.AsyncClient
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(
+                runner.httpx,
+                "AsyncClient",
+                side_effect=lambda **kw: original(
+                    transport=httpx.MockTransport(handler), **kw
+                ),
+            ),
+            mock.patch.object(
+                runner.TokenBucket, "acquire", new_callable=mock.AsyncMock
+            ) as acquire,
+            mock.patch.object(runner.asyncio, "sleep", new_callable=mock.AsyncMock),
+        ):
+            output = Path(tmp) / "scale.jsonl"
+            summary = await runner.run("http://localhost", "", 1, 1, 75, output)
+            row = json.loads(output.read_text())
+        self.assertEqual(acquire.await_count, 4)
+        self.assertEqual(row["retries"], 3)
+        self.assertEqual(row["error"], "ConnectTimeout")
+        self.assertEqual(summary["failed"], 1)
 
     def test_seeded_plan_has_50000_ids_and_nine_balanced_patterns(self) -> None:
         plan = runner.execution_plan(50000, 42)
@@ -139,3 +277,29 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(value, r"^00-[0-9a-f]{32}-[0-9a-f]{16}-01$")
         self.assertNotEqual(int(value.split("-")[1], 16), 0)
         self.assertNotEqual(int(value.split("-")[2], 16), 0)
+
+
+class ScaleRunnerCLITests(unittest.TestCase):
+    def test_default_and_configured_output_directory(self) -> None:
+        for env, directory in (
+            ({}, "datasets"),
+            ({"DATASET_DIR": "/tmp/custom"}, "/tmp/custom"),
+        ):
+            with (
+                self.subTest(env=env),
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.object(
+                    runner.e2e_probe,
+                    "_connection",
+                    return_value=("http://localhost", ""),
+                ),
+                mock.patch.object(
+                    runner,
+                    "run",
+                    new_callable=mock.AsyncMock,
+                    return_value={"failed": 0},
+                ) as run,
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(runner.main(["--token", ""]), 0)
+                self.assertEqual(run.await_args.args[5].parent, Path(directory))
