@@ -596,7 +596,8 @@ no convierten el gateway simulado en un perímetro de seguridad.
 `make real-scale-50k` envía 50.000 solicitudes con identificadores de agente
 distintos y distribuidos entre las nueve combinaciones, no 50.000 solicitudes
 por combinación. El ejecutor limita el inicio de solicitudes HTTP a 75/s y 40
-workers por defecto; todos los reintentos también consumen el límite.
+workers por defecto en el perfil uniforme; todos los reintentos también
+consumen el límite.
 Los límites se aplican al proceso ejecutor, no a todas las instancias o a las
 escrituras de Cloud Logging, Trace o BigQuery. Una corrida completa tarda al
 menos unos 11 minutos y puede generar consumo y costos significativos.
@@ -665,6 +666,38 @@ ante errores de conexión o timeout especificados y HTTP 429, 502, 503 o 504.
 Un timeout o error HTTP puede ocurrir después de que el servicio procese la
 petición: no hay deduplicación, por lo que un reintento puede repetir sus
 efectos. También se reintenta una vez tras HTTP 401 con token renovado.
+
+### Campañas con perfiles temporales (v0.14)
+
+`TRAFFIC_SHAPE` selecciona `uniform_steady`, `periodic_cron_spikes`,
+`sawtooth_ramp`, `sinusoidal_diurnal`, `flash_crowd_storm`,
+`double_tap_burst`, `adversarial_wave`, `otel_drift_oscillation`,
+`heavy_tail_pareto`, `random_walk_markov` o `random_brownian`.
+`RPS` es la **tasa base, no un máximo**: algunos perfiles llegan a 3×
+(225 solicitudes/s con `RPS=75`), incluidos reintentos. Ajusta la base según
+las cuotas disponibles. Las fases se basan en tiempo real; la misma semilla
+reproduce la trayectoria estocástica por tiempo, no necesariamente las fases
+de cada petición cuando cambian la red o la concurrencia. Los agentes mantienen
+su equipo fijo. Durante drift se degradan asignaciones W3C completas; la
+distribución de patrones observada puede dejar de estar equilibrada.
+
+```bash
+# Sin cargar a BigQuery; requiere el servicio configurado y .venv.
+make campaign-persistent SEED=101 AGENTS=18 RPS=10 BQ_TABLE='' TRAFFIC_SHAPE=sawtooth_ramp
+# Sesión persistente con una sola campaña:
+./scripts/launch_tmux_campaigns.sh single 102 18 4 10 '' random_walk_markov
+```
+
+`make campaign-exponential` y `make tmux-campaigns` ejecutan 10 escalas
+cruzadas con los 11 perfiles: **110 campañas y 1.124.420 solicitudes**, sin
+contar reintentos. Por defecto cargan a BigQuery y pueden generar costos
+considerables; usa `BQ_TABLE=''` para desactivar la carga. Los scripts se
+detienen ante errores y usan semillas distintas por campaña. Los logs y JSONL
+quedan en `datasets/`; los resúmenes sin prompts se escriben en
+`reports/summary_idSeed_<seed>.json` y no se sobrescriben. No se hace commit
+ni push automático. La muestra y los percentiles se basan en respuestas
+observadas; los tokens siguen siendo estimaciones. El lanzador necesita
+`tmux` y `.venv` y conserva la ventana al terminar.
 
 Los resultados incluyen
 tiempos HTTP, veredictos y correlación observada por IDs devueltos; no prueban
