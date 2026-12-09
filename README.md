@@ -608,10 +608,9 @@ Para exportar spans, configura también un Collector accesible y
 `ENABLE_OTEL_COLLECTOR=true` en ambos procesos.
 
 ```bash
-# Primero, una prueba pequeña contra un servicio autorizado:
-AGENT_URL=https://SERVICE_URL make real-scale-50k AGENTS=18 CONCURRENCY=4 RPS=10
-# Para servicio local sin autenticación:
-AGENT_URL=http://127.0.0.1:8080 TOKEN='' make real-scale-50k AGENTS=18 SEED=101
+# Pruebas pequeñas sin cargar a BigQuery:
+AGENT_URL=https://SERVICE_URL make real-scale-50k AGENTS=18 CONCURRENCY=4 RPS=10 BQ_TABLE=''
+AGENT_URL=http://127.0.0.1:8080 TOKEN='' make real-scale-50k AGENTS=18 SEED=101 BQ_TABLE=''
 ```
 
 `SEED` (por defecto 42, o `--seed` en la CLI) reproduce el plan de agentes,
@@ -620,6 +619,9 @@ servidor; solo varía su orden. El JSONL incluye la semilla, el índice del plan
 el indicador de ataque y el modo Armor; con concurrencia, las filas pueden
 completarse en otro orden. Las trazas usan entropía criptográfica independiente
 de la semilla, y los tiempos y resultados de red no son reproducibles.
+Cada fila y el resumen incluyen `idSeed` como cadena. El resumen también suma
+los tokens estimados de las filas; si falta un valor, el total correspondiente
+es `null`, no cero.
 
 La URL usa `AGENT_URL`, `CLOUD_RUN_URL` o `gcloud`; la CLI también admite
 `--base-url`. Sin `TOKEN`, `gcloud` obtiene y renueva el token OIDC cada 12
@@ -645,6 +647,18 @@ simulada entre cuatro, redondeando hacia arriba. Una entrada bloqueada tiene
 salida estimada cero. `token_usage_source` y `lab.gen_ai.usage.is_estimated`
 identifican estas estimaciones en el JSONL y el span, respectivamente; si el
 servicio no las devuelve, los campos del JSONL son nulos.
+
+Por defecto, `make real-scale-50k` intenta anexar el JSONL a
+`t-mobile-geap-sbox:telemetry_lab.real_scale_50k` mediante `bq load` **solo si
+todas las solicitudes se aceptaron**. Esto requiere `bq`, credenciales,
+permisos y un dataset existente; puede generar costos. Usa `BQ_TABLE=''` para
+deshabilitar la carga o `BQ_TABLE=proyecto:dataset.tabla` para otro destino.
+En la CLI, `--bq-table` está vacío por defecto. Un fallo de carga devuelve
+error y conserva el archivo local; no se reintenta automáticamente.
+Repetir una carga puede duplicar filas. La autodetección de BigQuery examina
+una muestra y puede inferir tipos inesperados para campos nulos o cadenas
+numéricas como `idSeed`; crea o verifica un esquema compatible antes de usar
+los datos para análisis.
 
 El ejecutor reintenta hasta tres veces con pausas de 0,25, 0,5 y 1 segundo
 ante errores de conexión o timeout especificados y HTTP 429, 502, 503 o 504.

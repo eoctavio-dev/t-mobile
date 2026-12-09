@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -112,7 +113,11 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen[1].headers["authorization"], "Bearer second")
         self.assertEqual(len(rows), 18)
         self.assertEqual(summary["seed"], 76)
+        self.assertEqual(summary["idSeed"], "76")
         self.assertTrue(all(row["seed"] == 76 for row in rows))
+        self.assertTrue(all(row["idSeed"] == "76" for row in rows))
+        for field in ("input_tokens", "output_tokens", "total_tokens"):
+            self.assertEqual(summary[field], sum(row[field] for row in rows))
         self.assertEqual(
             {row["armor_verdict"] for row in rows if row["attack"]},
             {"BLOCKED", "FLAGGED"},
@@ -175,6 +180,9 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["http_status"], 200)
         self.assertEqual(row["error"], "NonJSONResponse")
         self.assertIsNone(row["input_tokens"])
+        self.assertIsNone(summary["input_tokens"])
+        self.assertIsNone(summary["output_tokens"])
+        self.assertIsNone(summary["total_tokens"])
         self.assertEqual(summary["failed"], 1)
 
     async def test_transient_http_exhaustion_and_non_retryable_response(self) -> None:
@@ -303,3 +311,90 @@ class ScaleRunnerCLITests(unittest.TestCase):
             ):
                 self.assertEqual(runner.main(["--token", ""]), 0)
                 self.assertEqual(run.await_args.args[5].parent, Path(directory))
+
+    def test_bigquery_load_only_after_success_and_propagates_errors(self) -> None:
+        for result, load_error, expected_status, expected_load in (
+            ({"requests": 1, "accepted": 1, "failed": 0}, None, 0, "loaded"),
+            (
+                {"requests": 1, "accepted": 0, "failed": 1},
+                None,
+                1,
+                "skipped_incomplete",
+            ),
+            (
+                {"requests": 0, "accepted": 0, "failed": 0},
+                None,
+                1,
+                "skipped_incomplete",
+            ),
+            (
+                {"requests": 1, "accepted": 1, "failed": 0},
+                subprocess.CalledProcessError(1, ["bq"]),
+                1,
+                "failed",
+            ),
+        ):
+            output = io.StringIO()
+            with (
+                self.subTest(result=result, load_error=load_error),
+                mock.patch.object(runner.shutil, "which", return_value="/usr/bin/bq"),
+                mock.patch.object(
+                    runner.e2e_probe,
+                    "_connection",
+                    return_value=("http://localhost", ""),
+                ),
+                mock.patch.object(
+                    runner,
+                    "run",
+                    new_callable=mock.AsyncMock,
+                    return_value=result.copy(),
+                ),
+                mock.patch.object(
+                    runner.subprocess, "run", side_effect=load_error
+                ) as load,
+                redirect_stdout(output),
+                mock.patch("sys.stderr", new_callable=io.StringIO),
+            ):
+                code = runner.main(
+                    [
+                        "--agents",
+                        "1",
+                        "--token",
+                        "",
+                        "--output",
+                        "/tmp/campaign.jsonl",
+                        "--bq-table",
+                        "project:dataset.table",
+                    ]
+                )
+                self.assertEqual(code, expected_status)
+                self.assertEqual(
+                    json.loads(output.getvalue())["bq_load_status"], expected_load
+                )
+                if expected_load == "skipped_incomplete":
+                    load.assert_not_called()
+                else:
+                    self.assertEqual(
+                        load.call_args.args[0],
+                        [
+                            "bq",
+                            "load",
+                            "--noreplace",
+                            "--schema_update_option=ALLOW_FIELD_ADDITION",
+                            "--source_format=NEWLINE_DELIMITED_JSON",
+                            "--autodetect",
+                            "project:dataset.table",
+                            "/tmp/campaign.jsonl",
+                        ],
+                    )
+                    self.assertTrue(load.call_args.kwargs["check"])
+
+    def test_missing_bq_fails_before_campaign(self) -> None:
+        with (
+            mock.patch.object(runner.shutil, "which", return_value=None),
+            mock.patch.object(runner, "run", new_callable=mock.AsyncMock) as run,
+            mock.patch("sys.stderr", new_callable=io.StringIO) as errors,
+        ):
+            self.assertEqual(runner.main(["--bq-table", "p:d.t"]), 1)
+            run.assert_not_called()
+            self.assertIn("bq is required", errors.getvalue())
