@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling real-scale-50k docker-build docker-smoke deploy update destroy demo-client soak-run final-report closeout probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
+.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling real-scale-50k campaign-persistent campaign-exponential tmux-campaigns docker-build docker-smoke deploy update destroy demo-client soak-run final-report closeout probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
 
 IMAGE ?= agent-observability-lab:local
 STAGE ?= v0.09
@@ -13,6 +13,7 @@ CONCURRENCY ?= 40
 RPS ?= 75
 SEED ?= 42
 BQ_TABLE ?= t-mobile-geap-sbox:telemetry_lab.real_scale_50k
+TRAFFIC_SHAPE ?= uniform_steady
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
@@ -51,7 +52,16 @@ benchmark-scaling:
 	$(PYTHON) scripts/benchmark_scaling.py
 
 real-scale-50k:
-	$(PYTHON) scripts/real_scale_runner.py --agents "$(AGENTS)" --concurrency "$(CONCURRENCY)" --rate-limit-rps "$(RPS)" --seed "$(SEED)" --bq-table "$(BQ_TABLE)"
+	$(PYTHON) scripts/real_scale_runner.py --agents "$(AGENTS)" --concurrency "$(CONCURRENCY)" --rate-limit-rps "$(RPS)" --seed "$(SEED)" --bq-table "$(BQ_TABLE)" --traffic-shape "$(TRAFFIC_SHAPE)"
+
+campaign-persistent:
+	./scripts/run_campaign_persistent.sh "$(SEED)" "$(AGENTS)" "$(CONCURRENCY)" "$(RPS)" "$(BQ_TABLE)" "$(TRAFFIC_SHAPE)"
+
+campaign-exponential:
+	SEED="$(SEED)" CONCURRENCY="$(CONCURRENCY)" RPS="$(RPS)" BQ_TABLE="$(BQ_TABLE)" ./scripts/run_exponential_campaigns.sh
+
+tmux-campaigns:
+	SEED="$(SEED)" CONCURRENCY="$(CONCURRENCY)" RPS="$(RPS)" BQ_TABLE="$(BQ_TABLE)" ./scripts/launch_tmux_campaigns.sh
 
 demo-client:
 	$(PYTHON) scripts/external_client.py $(DEMO_CLIENT_ARGS)

@@ -153,6 +153,8 @@ class RealOtlpIntegrationTests(unittest.TestCase):
                 "75",
                 "--seed",
                 "101",
+                "--traffic-shape",
+                "periodic_cron_spikes",
                 "--base-url",
                 f"http://127.0.0.1:{agent_port}",
                 "--token",
@@ -171,9 +173,19 @@ class RealOtlpIntegrationTests(unittest.TestCase):
         summary = json.loads(result.stdout)
         self.assertEqual(summary["seed"], 101)
         self.assertEqual(summary["idSeed"], "101")
+        self.assertEqual(summary["traffic_shape"], "periodic_cron_spikes")
+        self.assertEqual(summary["agents_count"], 18)
         self.assertEqual(len(rows), 18)
         self.assertTrue(all(row["seed"] == 101 for row in rows))
         self.assertTrue(all(row["idSeed"] == "101" for row in rows))
+        self.assertTrue(
+            all(
+                row["agents_count"] == 18
+                and row["traffic_shape"] == "periodic_cron_spikes"
+                and row["traffic_phase"] in {"spike", "base"}
+                for row in rows
+            )
+        )
         for field in ("input_tokens", "output_tokens", "total_tokens"):
             self.assertEqual(summary[field], sum(row[field] for row in rows))
         self.assertTrue(all(row["accepted"] and row["remote_observed"] for row in rows))
