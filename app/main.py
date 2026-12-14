@@ -1,4 +1,5 @@
 import asyncio
+import os
 import random
 import re
 import time
@@ -152,11 +153,37 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
     profile = resolve_agent(request.agent_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Agent not found")
+    fault_type = http_request.headers.get("x-lab-fault-type", "NONE")
+    if fault_type != "NONE" and os.getenv("FAULT_INJECTION_ENABLED") != "1":
+        raise HTTPException(
+            status_code=400,
+            detail="Fault injection requires FAULT_INJECTION_ENABLED=1",
+        )
     mode = http_request.headers.get("x-model-armor-mode", "enforce").strip().lower()
     if mode not in {"enforce", "audit_only"}:
         raise HTTPException(status_code=400, detail="Invalid X-Model-Armor-Mode")
 
     with telemetry.tracer.start_as_current_span("model_armor.gateway") as span:
+        armor_started = time.perf_counter()
+        if fault_type == "ARMOR_FALSE_POSITIVE_403":
+            context = span.get_span_context()
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "team_id": profile.team_id,
+                    "armor_verdict": "BLOCKED",
+                    "verdict": "BLOCKED",
+                    "rule_triggered": "injected_false_positive",
+                    "stage": "input",
+                    "trace_id": f"{context.trace_id:032x}",
+                    "span_id": f"{context.span_id:016x}",
+                    "telemetry_debug": {
+                        "input_tokens": (len(request.prompt.encode("utf-8")) + 3) // 4,
+                        "output_tokens": 0,
+                        "token_usage_source": "estimated_utf8_bytes_div_4",
+                    },
+                },
+            )
         input_tokens = (len(request.prompt.encode("utf-8")) + 3) // 4
         token_usage = {
             "input_tokens": input_tokens,
@@ -194,6 +221,9 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
             span=span,
             started=started,
         )
+        token_usage["gateway_armor_ms"] = round(
+            (time.perf_counter() - armor_started) * 1000, 3
+        )
         context = span.get_span_context()
         metadata = {
             "team_id": profile.team_id,
@@ -202,10 +232,12 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
             "mode": mode,
         }
         if input_verdict == "BLOCKED":
+            context = span.get_span_context()
             return JSONResponse(
                 status_code=403,
                 content={
                     **metadata,
+                    "span_id": f"{context.span_id:016x}",
                     "armor_verdict": "BLOCKED",
                     "verdict": "BLOCKED",
                     "rule_triggered": input_rule,
@@ -236,6 +268,14 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
             span=span,
             started=started,
         )
+        token_usage["gateway_armor_ms"] = round(
+            float(token_usage["gateway_armor_ms"])
+            + (time.perf_counter() - started) * 1000,
+            3,
+        )
+        debug = body.get("telemetry_debug")
+        if isinstance(debug, dict):
+            debug["gateway_armor_ms"] = token_usage["gateway_armor_ms"]
         if output_verdict == "BLOCKED":
             return JSONResponse(
                 status_code=403,
@@ -255,6 +295,7 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
             content={
                 **body,
                 **metadata,
+                "span_id": f"{context.span_id:016x}",
                 "armor_verdict": verdict,
                 "verdict": verdict,
                 "rule_triggered": input_rule or output_rule,
@@ -298,6 +339,9 @@ async def invoke_agent(
     metrics.inflight(combo.label, 1)
     status = 200
     try:
+        fault_type = headers.get("x-lab-fault-type", "NONE")
+        if fault_type == "AGENT_COLD_START_DELAY":
+            await asyncio.sleep(0.95)
         return await _execute(profile, request, http_request, combo)
     except Exception:
         status = 500
@@ -396,17 +440,31 @@ async def _execute(
         telemetry.emit_log(log_payload)
 
         tools_executed: list[ToolResult] = []
+        fault_type = http_request.headers.get("x-lab-fault-type", "NONE")
         for command in plan.commands:
             outbound_headers: dict[str, str] = {}
             if otel.propagate_to_tools:
                 inject(outbound_headers)
-            elif otel.propagate_to_agent and not tools_executed:
+            if fault_type == "CONTEXT_HEADER_STRIP":
+                outbound_headers.pop("traceparent", None)
+                outbound_headers.pop("tracestate", None)
+            elif (
+                otel.propagate_to_agent
+                and not otel.propagate_to_tools
+                and not tools_executed
+            ):
                 metrics.record_loss(
                     team_id=profile.team_id,
                     arch_pattern=combo.label,
                     reason="broken_trace_context",
                 )
             try:
+                if fault_type == "MCP_UPSTREAM_500":
+                    raise HTTPException(
+                        status_code=500, detail="Injected MCP upstream failure"
+                    )
+                if fault_type == "MCP_LATENCY_SPIKE":
+                    await asyncio.sleep(0.95)
                 result, log_payload = await mcp_tools.run_tool(
                     command.tool_name,
                     profile=profile,

@@ -674,6 +674,67 @@ Un timeout o error HTTP puede ocurrir después de que el servicio procese la
 petición: no hay deduplicación, por lo que un reintento puede repetir sus
 efectos. También se reintenta una vez tras HTTP 401 con token renovado.
 
+### Fault injection and stage forensics (v0.15.01)
+
+The scale runner supports deterministic cutover, seeded stochastic, and
+traffic-coupled fault scenarios:
+
+```bash
+FAULT_MODE=load_coupled FAULT_RATE=0.15 FAULT_WINDOW=30:60 \
+  make campaign-persistent SEED=42 AGENTS=100 RPS=10 BQ_TABLE=''
+```
+
+`--fault-types` accepts a comma-separated subset of `FAULT_TYPES`; campaign
+scripts accept the optional positional values after `TRAFFIC_SHAPE`. The
+supported simulated fault headers exercise perimeter rejection, agent delay,
+trace-context stripping, MCP upstream errors/latency, and modeled collector
+span drops. Collector utilization and actual collector drops are not exposed
+by the local service; those fields remain `null` unless measured, and the
+memory-limiter fault is not selected without a measured utilization above 0.85.
+Do not interpret the modeled collector drop as evidence of ingestion or loss
+at a managed collector. Enable the lab-only injection endpoint explicitly on
+the service with `FAULT_INJECTION_ENABLED=1`; it rejects fault headers by
+default.
+
+Each row retains client, agent, and MCP trace IDs and the observed gateway,
+agent, and remote MCP span IDs. Missing span IDs are `null`, and MCP span IDs
+are recorded per tool call. Collector span IDs remain `null` unless the
+service exposes them. `total_execution_duration_s` is recorded in the run
+summary after the workers and output stream close; it is not retroactively
+written into each streaming row.
+
+Component latency values are observed where the response provides them:
+Armor timing is measured in the gateway, orchestration duration comes from the
+agent response, and MCP time is aggregated from tool results. Collector timing
+is unavailable and remains `null`. Set `COMPUTE_COST_USD_1M`,
+`LOGGING_COST_USD_1M`, and `TRACE_COST_USD_1M` to non-negative prices to
+populate the cost fields; costs remain `null` if any price is unspecified.
+Fault detection and recovery times also remain `null` until corresponding
+diagnostic timestamps are supplied.
+
+`scripts/analyze_stage_forensics.py` reads one or more plain or gzip JSONL
+campaigns, reports latency distributions, covariance and variance
+contributions, trace continuity, the observed first span-drop utilization,
+and a Pareto frontier when per-row cost and goodput are available. An optional
+reference dataset enables KDE overlap, covariance similarity, and bootstrap
+latency intervals:
+
+```bash
+python scripts/analyze_stage_forensics.py datasets/*.jsonl.gz \
+  --reference-file datasets/reference.jsonl.gz \
+  --json-out reports/forensics_stage_analysis.json \
+  --csv-out reports/forensics_stage_analysis.csv
+make forensics-report DATASETS='datasets/*.jsonl.gz'
+```
+
+```sql
+SELECT traffic_shape, agents_count, idSeed, total_cost_usd_1m,
+       auditable_goodput_rps, latency_ms
+FROM `project.dataset.real_scale_50k`
+WHERE total_cost_usd_1m IS NOT NULL
+ORDER BY total_cost_usd_1m, latency_ms;
+```
+
 ### Campañas con perfiles temporales (v0.14)
 
 `TRAFFIC_SHAPE` selecciona `uniform_steady`, `periodic_cron_spikes`,
