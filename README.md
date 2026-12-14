@@ -649,6 +649,13 @@ salida estimada cero. `token_usage_source` y `lab.gen_ai.usage.is_estimated`
 identifican estas estimaciones en el JSONL y el span, respectivamente; si el
 servicio no las devuelve, los campos del JSONL son nulos.
 
+Cada fila también registra `gateway_span_id`, `agent_span_id` y los
+`mcp_span_ids` remotos observados. Los IDs ausentes o inválidos son `null` y
+la lista MCP queda vacía si no se observan IDs remotos; no se usan spans
+locales de fallback como evidencia del servicio remoto.
+`otel_collector_span_id` solo se registra si el servicio lo proporciona y,
+actualmente, no se expone. Estos IDs no prueban ingestión en el collector.
+
 Por defecto, `make real-scale-50k` intenta anexar el JSONL a
 `t-mobile-geap-sbox:telemetry_lab.real_scale_50k` mediante `bq load` **solo si
 todas las solicitudes se aceptaron**. Esto requiere `bq`, credenciales,

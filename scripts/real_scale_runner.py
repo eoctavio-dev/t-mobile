@@ -150,6 +150,31 @@ def traceparent() -> str:
     return f"00-{trace_id}-{span_id}-01"
 
 
+def observed_span_ids(body: object) -> dict[str, object]:
+    def valid_span_id(value: object) -> str | None:
+        if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{16}", value):
+            return value if value != "0" * 16 else None
+        return None
+
+    response = body if isinstance(body, dict) else {}
+    debug = response.get("telemetry_debug")
+    debug = debug if isinstance(debug, dict) else {}
+    tools = response.get("tools_executed")
+    mcp_spans = []
+    if isinstance(tools, list):
+        for tool in tools:
+            if isinstance(tool, dict) and not tool.get("mcp_fallback"):
+                span = valid_span_id(tool.get("mcp_span_id"))
+                if span is not None:
+                    mcp_spans.append(span)
+    return {
+        "gateway_span_id": valid_span_id(response.get("span_id")),
+        "agent_span_id": valid_span_id(debug.get("agent_span_id")),
+        "mcp_span_ids": mcp_spans,
+        "otel_collector_span_id": valid_span_id(debug.get("otel_collector_span_id")),
+    }
+
+
 def remote_trace_ids(tools: object) -> list[str] | None:
     if not isinstance(tools, list) or not tools:
         return None
@@ -224,6 +249,7 @@ async def run(
                         "seed": seed,
                         "idSeed": str(seed),
                         "trace_id": trace_id,
+                        **observed_span_ids(None),
                         "token_usage_source": None,
                         "retries": 0,
                         "agents_count": agents,
@@ -311,6 +337,7 @@ async def run(
                         body = response.json()
                         if not isinstance(body, dict):
                             raise TypeError("Gateway response is not a JSON object")
+                        row.update(observed_span_ids(body))
                         verdict = body.get("armor_verdict")
                         expected_status = 403 if attack and mode == "enforce" else 200
                         expected_verdict = (
