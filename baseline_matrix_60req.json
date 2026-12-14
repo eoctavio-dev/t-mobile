@@ -1,0 +1,497 @@
+{
+  "centralized_sinks+broken_otel": {
+    "total_requests": 60,
+    "errors": 36,
+    "telemetry_loss": {
+      "broken_trace_context": 24,
+      "unstructured_log": 24
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 7,
+        "spikes": 0,
+        "p95_ms": 24.25
+      },
+      "knowledge_base_search": {
+        "calls": 7,
+        "spikes": 1,
+        "p95_ms": 91.25
+      },
+      "threat_intel": {
+        "calls": 8,
+        "spikes": 1,
+        "p95_ms": 230.0
+      },
+      "network_diagnostics": {
+        "calls": 5,
+        "spikes": 0,
+        "p95_ms": 47.92
+      },
+      "capacity_report": {
+        "calls": 3,
+        "spikes": 0,
+        "p95_ms": 48.12
+      },
+      "log_query": {
+        "calls": 8,
+        "spikes": 0,
+        "p95_ms": 48.57
+      },
+      "billing_lookup": {
+        "calls": 4,
+        "spikes": 0,
+        "p95_ms": 45.0
+      },
+      "fraud_score": {
+        "calls": 4,
+        "spikes": 0,
+        "p95_ms": 48.75
+      }
+    },
+    "loss_total": 48,
+    "p50_ms": 4.17,
+    "p95_ms": 300.0,
+    "p99_ms": 480.0
+  },
+  "centralized_sinks+partial_otel": {
+    "total_requests": 60,
+    "errors": 36,
+    "telemetry_loss": {
+      "broken_trace_context": 24,
+      "unstructured_log": 24
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 7,
+        "spikes": 0,
+        "p95_ms": 47.08
+      },
+      "knowledge_base_search": {
+        "calls": 7,
+        "spikes": 0,
+        "p95_ms": 47.08
+      },
+      "billing_lookup": {
+        "calls": 4,
+        "spikes": 0,
+        "p95_ms": 45.0
+      },
+      "network_diagnostics": {
+        "calls": 5,
+        "spikes": 0,
+        "p95_ms": 47.92
+      },
+      "fraud_score": {
+        "calls": 4,
+        "spikes": 0,
+        "p95_ms": 48.33
+      },
+      "capacity_report": {
+        "calls": 3,
+        "spikes": 0,
+        "p95_ms": 48.75
+      },
+      "threat_intel": {
+        "calls": 8,
+        "spikes": 1,
+        "p95_ms": 180.0
+      },
+      "log_query": {
+        "calls": 8,
+        "spikes": 0,
+        "p95_ms": 47.5
+      }
+    },
+    "loss_total": 48,
+    "p50_ms": 4.17,
+    "p95_ms": 466.67,
+    "p99_ms": 675.0
+  },
+  "centralized_sinks+w3c_full_otel": {
+    "total_requests": 60,
+    "errors": 36,
+    "telemetry_loss": {
+      "broken_trace_context": 0,
+      "unstructured_log": 24
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 7,
+        "spikes": 0,
+        "p95_ms": 41.25
+      },
+      "knowledge_base_search": {
+        "calls": 7,
+        "spikes": 0,
+        "p95_ms": 45.62
+      },
+      "billing_lookup": {
+        "calls": 4,
+        "spikes": 1,
+        "p95_ms": 140.0
+      },
+      "fraud_score": {
+        "calls": 4,
+        "spikes": 1,
+        "p95_ms": 95.0
+      },
+      "threat_intel": {
+        "calls": 8,
+        "spikes": 2,
+        "p95_ms": 240.0
+      },
+      "network_diagnostics": {
+        "calls": 5,
+        "spikes": 0,
+        "p95_ms": 48.75
+      },
+      "capacity_report": {
+        "calls": 3,
+        "spikes": 2,
+        "p95_ms": 142.5
+      },
+      "log_query": {
+        "calls": 8,
+        "spikes": 1,
+        "p95_ms": 180.0
+      }
+    },
+    "loss_total": 24,
+    "p50_ms": 4.17,
+    "p95_ms": 500.0,
+    "p99_ms": 700.0
+  },
+  "decentralized_sinks+broken_otel": {
+    "total_requests": 60,
+    "errors": 12,
+    "telemetry_loss": {
+      "broken_trace_context": 48,
+      "unstructured_log": 48
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 14,
+        "spikes": 1,
+        "p95_ms": 82.5
+      },
+      "knowledge_base_search": {
+        "calls": 14,
+        "spikes": 1,
+        "p95_ms": 82.5
+      },
+      "network_diagnostics": {
+        "calls": 12,
+        "spikes": 0,
+        "p95_ms": 47.86
+      },
+      "billing_lookup": {
+        "calls": 7,
+        "spikes": 1,
+        "p95_ms": 132.5
+      },
+      "capacity_report": {
+        "calls": 8,
+        "spikes": 1,
+        "p95_ms": 90.0
+      },
+      "fraud_score": {
+        "calls": 7,
+        "spikes": 2,
+        "p95_ms": 182.5
+      },
+      "threat_intel": {
+        "calls": 15,
+        "spikes": 1,
+        "p95_ms": 162.5
+      },
+      "log_query": {
+        "calls": 15,
+        "spikes": 1,
+        "p95_ms": 81.25
+      }
+    },
+    "loss_total": 96,
+    "p50_ms": 200.0,
+    "p95_ms": 562.5,
+    "p99_ms": 712.5
+  },
+  "decentralized_sinks+partial_otel": {
+    "total_requests": 60,
+    "errors": 12,
+    "telemetry_loss": {
+      "broken_trace_context": 48,
+      "unstructured_log": 0
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 14,
+        "spikes": 1,
+        "p95_ms": 57.5
+      },
+      "knowledge_base_search": {
+        "calls": 14,
+        "spikes": 1,
+        "p95_ms": 82.5
+      },
+      "network_diagnostics": {
+        "calls": 12,
+        "spikes": 1,
+        "p95_ms": 170.0
+      },
+      "billing_lookup": {
+        "calls": 7,
+        "spikes": 1,
+        "p95_ms": 91.25
+      },
+      "fraud_score": {
+        "calls": 7,
+        "spikes": 1,
+        "p95_ms": 182.5
+      },
+      "capacity_report": {
+        "calls": 8,
+        "spikes": 1,
+        "p95_ms": 90.0
+      },
+      "threat_intel": {
+        "calls": 15,
+        "spikes": 3,
+        "p95_ms": 212.5
+      },
+      "log_query": {
+        "calls": 15,
+        "spikes": 0,
+        "p95_ms": 48.3
+      }
+    },
+    "loss_total": 48,
+    "p50_ms": 181.25,
+    "p95_ms": 471.43,
+    "p99_ms": 600.0
+  },
+  "decentralized_sinks+w3c_full_otel": {
+    "total_requests": 60,
+    "errors": 12,
+    "telemetry_loss": {
+      "broken_trace_context": 0,
+      "unstructured_log": 0
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 14,
+        "spikes": 0,
+        "p95_ms": 45.62
+      },
+      "knowledge_base_search": {
+        "calls": 14,
+        "spikes": 1,
+        "p95_ms": 115.0
+      },
+      "network_diagnostics": {
+        "calls": 12,
+        "spikes": 2,
+        "p95_ms": 235.0
+      },
+      "billing_lookup": {
+        "calls": 7,
+        "spikes": 1,
+        "p95_ms": 132.5
+      },
+      "capacity_report": {
+        "calls": 8,
+        "spikes": 0,
+        "p95_ms": 48.0
+      },
+      "fraud_score": {
+        "calls": 7,
+        "spikes": 0,
+        "p95_ms": 48.25
+      },
+      "threat_intel": {
+        "calls": 15,
+        "spikes": 1,
+        "p95_ms": 212.5
+      },
+      "log_query": {
+        "calls": 15,
+        "spikes": 0,
+        "p95_ms": 48.56
+      }
+    },
+    "loss_total": 0,
+    "p50_ms": 206.25,
+    "p95_ms": 483.33,
+    "p99_ms": 675.0
+  },
+  "hybrid_log_views+broken_otel": {
+    "total_requests": 60,
+    "errors": 0,
+    "telemetry_loss": {
+      "broken_trace_context": 60,
+      "unstructured_log": 60
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 16,
+        "spikes": 0,
+        "p95_ms": 46.0
+      },
+      "billing_lookup": {
+        "calls": 9,
+        "spikes": 0,
+        "p95_ms": 48.12
+      },
+      "knowledge_base_search": {
+        "calls": 16,
+        "spikes": 0,
+        "p95_ms": 46.0
+      },
+      "fraud_score": {
+        "calls": 9,
+        "spikes": 1,
+        "p95_ms": 88.75
+      },
+      "network_diagnostics": {
+        "calls": 17,
+        "spikes": 0,
+        "p95_ms": 48.37
+      },
+      "capacity_report": {
+        "calls": 11,
+        "spikes": 1,
+        "p95_ms": 122.5
+      },
+      "threat_intel": {
+        "calls": 18,
+        "spikes": 3,
+        "p95_ms": 205.0
+      },
+      "log_query": {
+        "calls": 18,
+        "spikes": 1,
+        "p95_ms": 155.0
+      }
+    },
+    "loss_total": 120,
+    "p50_ms": 200.0,
+    "p95_ms": 490.0,
+    "p99_ms": 675.0
+  },
+  "hybrid_log_views+partial_otel": {
+    "total_requests": 60,
+    "errors": 0,
+    "telemetry_loss": {
+      "broken_trace_context": 60,
+      "unstructured_log": 0
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 16,
+        "spikes": 1,
+        "p95_ms": 47.14
+      },
+      "network_diagnostics": {
+        "calls": 17,
+        "spikes": 4,
+        "p95_ms": 207.5
+      },
+      "knowledge_base_search": {
+        "calls": 16,
+        "spikes": 1,
+        "p95_ms": 110.0
+      },
+      "billing_lookup": {
+        "calls": 9,
+        "spikes": 2,
+        "p95_ms": 127.5
+      },
+      "fraud_score": {
+        "calls": 9,
+        "spikes": 0,
+        "p95_ms": 48.12
+      },
+      "capacity_report": {
+        "calls": 11,
+        "spikes": 0,
+        "p95_ms": 46.56
+      },
+      "threat_intel": {
+        "calls": 18,
+        "spikes": 2,
+        "p95_ms": 205.0
+      },
+      "log_query": {
+        "calls": 18,
+        "spikes": 1,
+        "p95_ms": 105.0
+      }
+    },
+    "loss_total": 60,
+    "p50_ms": 231.25,
+    "p95_ms": 500.0,
+    "p99_ms": 700.0
+  },
+  "hybrid_log_views+w3c_full_otel": {
+    "total_requests": 60,
+    "errors": 0,
+    "telemetry_loss": {
+      "broken_trace_context": 0,
+      "unstructured_log": 0
+    },
+    "inflight": 0,
+    "tools": {
+      "ticket_search": {
+        "calls": 16,
+        "spikes": 1,
+        "p95_ms": 80.0
+      },
+      "knowledge_base_search": {
+        "calls": 16,
+        "spikes": 0,
+        "p95_ms": 46.0
+      },
+      "billing_lookup": {
+        "calls": 9,
+        "spikes": 0,
+        "p95_ms": 48.39
+      },
+      "network_diagnostics": {
+        "calls": 17,
+        "spikes": 1,
+        "p95_ms": 157.5
+      },
+      "fraud_score": {
+        "calls": 9,
+        "spikes": 2,
+        "p95_ms": 227.5
+      },
+      "capacity_report": {
+        "calls": 11,
+        "spikes": 0,
+        "p95_ms": 48.04
+      },
+      "threat_intel": {
+        "calls": 18,
+        "spikes": 2,
+        "p95_ms": 205.0
+      },
+      "log_query": {
+        "calls": 18,
+        "spikes": 0,
+        "p95_ms": 47.5
+      }
+    },
+    "loss_total": 0,
+    "p50_ms": 218.75,
+    "p95_ms": 483.33,
+    "p99_ms": 675.0
+  }
+}
