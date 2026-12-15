@@ -95,10 +95,11 @@ Con el entorno virtual activado (`source .venv/bin/activate`):
 | `make install`      | Instala `requirements.txt` y `requirements-dev.txt`.                           |
 | `make run`          | Levanta el servicio con uvicorn en `http://127.0.0.1:8080`.                    |
 | `make test`         | Ejecuta todas las pruebas unitarias.                                           |
+| `make test-v16`     | Ejecuta las pruebas de V16 con pytest.                                        |
 | `make coverage`     | Ejecuta las pruebas con cobertura de ramas; falla si el total es menor a 90 %. |
 | `make lint`         | Valida el código con `ruff check .`.                                           |
 | `make format-check` | Valida el formato con `ruff format --check .` sin modificar archivos.          |
-| `make verify`       | Ejecuta en secuencia `lint`, `format-check`, `test` y `coverage`.              |
+| `make verify`       | Ejecuta `lint`, `format-check`, `test`, `coverage` y `test-v16`.                |
 | `make benchmark`    | Carga concurrente sintética contra las 3 estrategias y tabla comparativa.      |
 | `make benchmark-matrix` | Corre la matriz Logging x OTel y genera `datasets/`.                       |
 
@@ -887,6 +888,7 @@ los marca `HISTORICAL_UNVERIFIED`: no presupone que existan sus datasets ni que
 se conozcan sus versiones o fechas.
 
 ```bash
+python -m pip install -r requirements-dev.txt
 python -m pytest -v v16/tests/
 python -m v16.integrity.backfill_ledger reports/summary_idSeed_*.json
 ```
@@ -900,11 +902,28 @@ está cubierta por Pub/Sub después del ack. El espejo JSONL registra cambios de
 ledger, no respalda los mensajes del inbox. La recuperación de eventos del
 espejo requiere conservar SQLite y se ejecuta al abrir el ledger.
 
-El módulo inicial `v16.stats.inference` calcula estadísticos descriptivos,
+### Inferencia estadística V16.2
+
+Las dependencias científicas aisladas de V16 se pueden instalar también con
+`python -m pip install -r v16/requirements.txt`. El módulo
+`v16.stats.inference` calcula estadísticos descriptivos,
 percentiles por interpolación lineal e intervalos bootstrap percentiles para la
 media con semilla reproducible. También calcula covarianza muestral,
 correlaciones de Pearson y Spearman, tamaños de efecto Cohen y Cliff, y ajustes
-de p-valores Holm y Benjamini-Hochberg. El bootstrap presupone observaciones
-independientes e intercambiables y no corrige dependencia temporal; los demás
-supuestos están documentados en cada función. Las demás pruebas y análisis
-de V16.2 todavía no están implementados.
+de p-valores Holm y Benjamini-Hochberg. Incluye intervalo t de Student para la
+media, pruebas de Welch y Mann-Whitney, detección IQR y Z modificado, KS con
+distribución continua y parámetros fijados de antemano, ACF, Durbin-Watson y
+una estimación conservadora de tamaño efectivo con corte en el primer lag no
+positivo. Un MAD cero produce resultado Z indefinido, no cero outliers.
+
+`factorial_analysis` requiere dos factores con todas las combinaciones y al
+menos tres observaciones por celda. Comprueba los residuos con Shapiro-Wilk
+(máximo 5.000, muestra reproducible por semilla) y homogeneidad de celdas con
+Levene centrado en la mediana. Si no rechaza los supuestos, calcula ANOVA tipo
+III con contrastes de suma y eta cuadrado parcial. Si los rechaza, usa
+Kruskal-Wallis entre celdas: esta prueba **no descompone efectos ni evalúa la
+interacción**. Superar los tests de supuestos no demuestra que se cumplan.
+Todas las pruebas requieren muestras y diseño apropiados; el bootstrap supone
+observaciones independientes e intercambiables y no aplica automáticamente el
+tamaño efectivo ni corrige dependencia temporal. Consulta los supuestos y
+limitaciones incluidos en cada resultado antes de interpretar una conclusión.

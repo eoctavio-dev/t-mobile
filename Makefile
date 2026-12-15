@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install run run-mcp smoke-remote-mcp test coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling real-scale-50k campaign-persistent campaign-exponential tmux-campaigns forensics-report docker-build docker-smoke deploy update destroy demo-client soak-run final-report closeout probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
+.PHONY: install run run-mcp smoke-remote-mcp test test-v16 coverage lint format-check verify benchmark benchmark-matrix benchmark-scaling real-scale-50k campaign-persistent campaign-exponential tmux-campaigns forensics-report docker-build docker-smoke deploy update destroy demo-client soak-run final-report closeout probe-w3c probe-broken probe-governance probe-armor probe-ui probe-bigquery probe-soak probe-matrix probe-scaling probe-chain probe-compare
 
 IMAGE ?= agent-observability-lab:local
 STAGE ?= v0.09
@@ -35,6 +35,9 @@ smoke-remote-mcp:
 test:
 	$(PYTHON) -m unittest discover -s tests -v
 
+test-v16:
+	$(PYTHON) -m pytest -v v16/tests/
+
 coverage:
 	$(PYTHON) -m coverage run --branch --source=app,mcp_server -m unittest discover -s tests -v
 	$(PYTHON) -m coverage report --fail-under=90
@@ -45,7 +48,7 @@ lint:
 format-check:
 	$(PYTHON) -m ruff format --check .
 
-verify: lint format-check test coverage
+verify: lint format-check test coverage test-v16
 
 benchmark:
 	$(PYTHON) scripts/benchmark.py
