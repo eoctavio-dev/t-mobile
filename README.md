@@ -899,3 +899,9 @@ La base debe residir en almacenamiento persistente; su pérdida o corrupción no
 está cubierta por Pub/Sub después del ack. El espejo JSONL registra cambios del
 ledger, no respalda los mensajes del inbox. La recuperación de eventos del
 espejo requiere conservar SQLite y se ejecuta al abrir el ledger.
+
+El módulo inicial `v16.stats.inference` calcula estadísticos descriptivos,
+percentiles por interpolación lineal e intervalos bootstrap percentiles para la
+media con semilla reproducible. El bootstrap presupone observaciones
+independientes e intercambiables; no corrige dependencia temporal. Las demás
+pruebas y análisis de V16.2 todavía no están implementados.
