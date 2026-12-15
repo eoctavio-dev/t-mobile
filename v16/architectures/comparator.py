@@ -26,7 +26,8 @@ class Experiment:
     metrics: Mapping[str, float | None]
 
 
-def _controls(values: Mapping[str, object]) -> dict[str, object]:
+def validate_controls(values: Mapping[str, object]) -> dict[str, object]:
+    """Validate the five observed workload controls used in comparisons."""
     result: dict[str, object] = {}
     for field in CONTROL_FIELDS:
         if field not in values:
@@ -79,7 +80,7 @@ def compare_architectures(
         raise TypeError("Each experiment requires a catalog architecture")
     if architecture_left == architecture_right:
         raise ValueError("Architectures must differ")
-    reference = _controls(left[0].controls)
+    reference = validate_controls(left[0].controls)
     samples: list[dict[str, list[float]]] = []
     missing: list[dict[str, int]] = []
     for experiments, architecture in (
@@ -101,7 +102,7 @@ def compare_architectures(
             seen.add(experiment.run_id)
             if experiment.architecture != architecture:
                 raise ValueError("A comparison side must contain one architecture")
-            actual = _controls(experiment.controls)
+            actual = validate_controls(experiment.controls)
             differences = [
                 field for field in CONTROL_FIELDS if actual[field] != reference[field]
             ]

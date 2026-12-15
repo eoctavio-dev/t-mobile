@@ -1074,3 +1074,29 @@ Los índices Sobol no se recortan a `[0,1]`: por error de muestreo pueden
 salirse de ese intervalo. Se recomienda comprobar convergencia con más muestras
 y semillas; un modelo de varianza cero no permite calcularlos. Los resultados
 son análisis del modelo proporcionado, no mediciones reales de infraestructura.
+
+### Optimización multiobjetivo V16.8
+
+`v16.optimization.pareto` compara candidatos con los mismos cinco controles de
+carga de V16.5. Cada `Measurement` requiere un `run_id` y valores observados;
+si falta alguna métrica, el candidato queda fuera del frente y se informa qué
+campo falta. El frente usa medias por corrida y minimiza latencia P95, costo
+USD, brecha de correlación, CPU, memoria y duración de despliegue; maximiza
+throughput y `accepted / requests`. CPU y memoria son fracciones entre 0 y 1.
+
+La brecha `1 - correlation_rate` es un **proxy**, no una medición confirmada de
+pérdida de telemetría. La disponibilidad es la media de la razón de aceptadas
+por corrida, no uptime; la media de P95 tampoco es un P95 combinado. Costos,
+intervalos de medición y condiciones adicionales deben ser comparables y
+verificarse externamente.
+
+Los SLO configurables son límites superiores para objetivos minimizados e
+inferiores para maximizados; sin SLO el resultado se etiqueta no restringido.
+La robustez usa los percentiles adversos 95/5 de medias bootstrap, con al menos
+dos réplicas independientes por candidato. Es una evaluación por coordenada,
+no una garantía simultánea ni una prueba de significancia. Los candidatos
+sin réplicas suficientes se excluyen explícitamente del frente robusto.
+Los pesos escalares son opcionales y solo se aceptan con `weight_rationale` y
+un peso explícito por objetivo. Las puntuaciones usan normalización min-max
+entre candidatos factibles; dependen del conjunto comparado y no sustituyen al
+frente de Pareto.
