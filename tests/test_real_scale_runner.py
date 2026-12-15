@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import io
 import json
 import os
@@ -17,6 +18,115 @@ from scripts import real_scale_runner as runner
 
 
 class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_gzip_output_does_not_replace_existing_file(self) -> None:
+        original = httpx.AsyncClient
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(400, json={})
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(
+                runner.httpx,
+                "AsyncClient",
+                side_effect=lambda **kw: original(
+                    transport=httpx.MockTransport(handler), **kw
+                ),
+            ),
+        ):
+            output = Path(tmp) / "scale.jsonl.gz"
+            await runner.run("http://localhost", "", 1, 1, 1000, output)
+            with gzip.open(output, "rt", encoding="utf-8") as file:
+                row = json.loads(file.read())
+            self.assertIsNone(row["utilization_rho"])
+            self.assertIsNone(row["gateway_armor_ms"])
+            self.assertIsNone(row["total_cost_usd_1m"])
+            before = output.read_bytes()
+            with self.assertRaises(FileExistsError):
+                await runner.run("http://localhost", "", 1, 1, 1000, output)
+            self.assertEqual(output.read_bytes(), before)
+
+    async def test_seeded_fault_mode_records_deterministic_decisions(self) -> None:
+        original = httpx.AsyncClient
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            data = json.loads(request.content)
+            number = int(data["agent_id"].split("-")[1])
+            _, team = runner.identity(number - 1)
+            trace = request.headers["traceparent"].split("-")[1]
+            injected = request.headers["x-lab-fault-type"]
+            self.assertNotIn("x-fault-mode", request.headers)
+            if injected == "ARMOR_FALSE_POSITIVE_403":
+                return httpx.Response(
+                    403,
+                    json={
+                        "team_id": team,
+                        "armor_verdict": "BLOCKED",
+                        "span_id": "1" * 16,
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "agent_id": data["agent_id"],
+                    "team_id": team,
+                    "armor_verdict": "ALLOWED",
+                    "span_id": "1" * 16,
+                    "duration_ms": 1,
+                    "telemetry_debug": {
+                        "agent_trace_id": trace,
+                        "agent_span_id": "2" * 16,
+                        "gateway_armor_ms": 0.1,
+                    },
+                    "tools_executed": [
+                        {
+                            "mcp_trace_id": trace,
+                            "mcp_span_id": "3" * 16,
+                            "latency_ms": 0.5,
+                        }
+                    ],
+                },
+            )
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(
+                os.environ,
+                {
+                    "COMPUTE_COST_USD_1M": "1.2",
+                    "LOGGING_COST_USD_1M": "0.3",
+                    "TRACE_COST_USD_1M": "0.1",
+                },
+            ),
+            mock.patch.object(
+                runner.httpx,
+                "AsyncClient",
+                side_effect=lambda **kw: original(
+                    transport=httpx.MockTransport(handler), **kw
+                ),
+            ),
+        ):
+            output = Path(tmp) / "scale.jsonl"
+            await runner.run(
+                "http://localhost",
+                "",
+                8,
+                1,
+                10000,
+                output,
+                seed=42,
+                fault_mode="stochastic_seed",
+                fault_rate=0.8,
+                fault_types=["MCP_LATENCY_SPIKE"],
+            )
+            rows = [json.loads(line) for line in output.read_text().splitlines()]
+        self.assertTrue(
+            any(row["injected_fault"] == "MCP_LATENCY_SPIKE" for row in rows)
+        )
+        self.assertTrue(all(row["prompting_version"] == "v0.15.01" for row in rows))
+        self.assertTrue(all(row["otel_dropped_spans"] is None for row in rows))
+        self.assertTrue(all(row["total_cost_usd_1m"] == 1.6 for row in rows))
+
     async def test_token_bucket_limits_request_rate(self) -> None:
         bucket = runner.TokenBucket(75)
         started = asyncio.get_running_loop().time()

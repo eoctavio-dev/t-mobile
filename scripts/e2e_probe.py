@@ -40,7 +40,7 @@ def _gcloud(*args: str) -> str:
 _OIDC_CACHE = {"token": "", "expires_at": 0.0}
 _OIDC_LOCK = None
 
-def _fetch_oidc_token(audience: str | None = None) -> str:
+def _fetch_oidc_token(audience: str | None = None, *, force_refresh: bool = False) -> str:
     global _OIDC_LOCK
     import threading, time
     if _OIDC_LOCK is None:
@@ -51,12 +51,12 @@ def _fetch_oidc_token(audience: str | None = None) -> str:
         return env_tok
 
     now = time.time()
-    if _OIDC_CACHE["token"] and now < _OIDC_CACHE["expires_at"]:
+    if not force_refresh and _OIDC_CACHE["token"] and now < _OIDC_CACHE["expires_at"]:
         return _OIDC_CACHE["token"]
 
     with _OIDC_LOCK:
         now = time.time()
-        if _OIDC_CACHE["token"] and now < _OIDC_CACHE["expires_at"]:
+        if not force_refresh and _OIDC_CACHE["token"] and now < _OIDC_CACHE["expires_at"]:
             return _OIDC_CACHE["token"]
 
         target_aud = (audience or os.getenv("AGENT_URL") or "").rstrip("/")

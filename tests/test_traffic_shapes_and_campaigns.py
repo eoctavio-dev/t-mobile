@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import json
 import math
 import os
@@ -170,6 +171,31 @@ class TrafficIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CampaignTests(unittest.TestCase):
+    def test_summary_reads_gzip(self) -> None:
+        row = {
+            "idSeed": "42",
+            "seed": 42,
+            "agents_count": 1,
+            "concurrency": 1,
+            "target_rps": 75,
+            "traffic_shape": "uniform_steady",
+            "logging_strategy": "centralized_sinks",
+            "otel_strategy": "w3c_full_otel",
+            "accepted": True,
+            "correlated": True,
+            "http_latency_ms": 10,
+            "input_tokens": 2,
+            "output_tokens": 3,
+            "total_tokens": 5,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "data.jsonl.gz"
+            with gzip.open(path, "wt", encoding="utf-8") as file:
+                file.write(json.dumps(row) + "\n")
+            result = campaign_summary.summarize(path)
+        self.assertEqual(result["requests"], 1)
+        self.assertEqual(result["total_tokens"], 5)
+
     def test_summary_uses_observations_and_preserves_missing_values(self) -> None:
         rows = [
             {
@@ -241,18 +267,32 @@ class CampaignTests(unittest.TestCase):
             stub.chmod(0o755)
             subprocess.run(
                 ["bash", str(directory / "run_exponential_campaigns.sh")],
-                env={**os.environ, "SEED": "42", "BQ_TABLE": "", "CALLS": str(calls)},
+                env={
+                    **os.environ,
+                    "SEED": "42",
+                    "BQ_TABLE": "test:dataset.table",
+                    "CALLS": str(calls),
+                },
                 check=True,
                 stdout=subprocess.DEVNULL,
             )
             entries = [line.split() for line in calls.read_text().splitlines()]
-        self.assertEqual(len(entries), 110)
-        self.assertEqual(len({entry[0] for entry in entries}), 110)
+        self.assertEqual(len(entries), 113)
+        self.assertEqual(len({entry[0] for entry in entries[:110]}), 110)
         self.assertEqual(
             {int(entry[1]) for entry in entries},
             {5, 15, 50, 150, 500, 1500, 5000, 15000, 30000, 50000},
         )
-        self.assertEqual({entry[-1] for entry in entries}, set(TRAFFIC_SHAPES))
+        self.assertEqual({entry[-1] for entry in entries[:110]}, set(TRAFFIC_SHAPES))
+        self.assertEqual([entry[0] for entry in entries[110:]], ["42"] * 3)
+        self.assertEqual(
+            [entry[6:8] for entry in entries[110:]],
+            [
+                ["deterministic_cutover", "0.05"],
+                ["load_coupled", "0.15"],
+                ["load_coupled", "0.25"],
+            ],
+        )
 
     def test_tmux_missing_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -271,11 +311,15 @@ class CampaignTests(unittest.TestCase):
             root = Path(tmp)
             directory = root / "scripts"
             directory.mkdir()
-            for name in ("run_campaign_persistent.sh", "campaign_summary.py"):
+            for name in (
+                "run_campaign_persistent.sh",
+                "campaign_summary.py",
+                "analyze_stage_forensics.py",
+            ):
                 shutil.copy(ROOT / "scripts" / name, directory)
             stub = directory / "real_scale_runner.py"
             stub.write_text(
-                "import json, sys\n"
+                "import gzip, json, sys\n"
                 "args = sys.argv\n"
                 "out = args[args.index('--output') + 1]\n"
                 "seed = int(args[args.index('--seed') + 1])\n"
@@ -284,7 +328,7 @@ class CampaignTests(unittest.TestCase):
                 "logging_strategy='centralized_sinks', otel_strategy='w3c_full_otel', "
                 "accepted=True, correlated=True, http_latency_ms=7, "
                 "input_tokens=2, output_tokens=3, total_tokens=5)\n"
-                "with open(out, 'x') as file: file.write(json.dumps(row) + '\\n')\n"
+                "with gzip.open(out, 'xt') as file: file.write(json.dumps(row) + '\\n')\n"
             )
             command = [
                 "/bin/bash",
@@ -308,6 +352,56 @@ class CampaignTests(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("summary already exists", result.stderr)
+
+    def test_persistent_script_accepts_both_fault_argument_orders(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "scripts"
+            directory.mkdir()
+            shutil.copy(ROOT / "scripts/run_campaign_persistent.sh", directory)
+            (directory / "real_scale_runner.py").write_text(
+                "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
+            )
+            common = [
+                "/bin/bash",
+                str(directory / "run_campaign_persistent.sh"),
+                "42",
+                "1",
+                "1",
+                "10",
+                "",
+                "uniform_steady",
+                "stochastic_seed",
+                "0.5",
+            ]
+            for arguments, expected in (
+                (
+                    ["25:55", "101"],
+                    ("101", "25:55", "MCP_UPSTREAM_500,MCP_LATENCY_SPIKE", "0.65"),
+                ),
+                (
+                    ["MCP_LATENCY_SPIKE", "20:40", "0.8"],
+                    ("42", "20:40", "MCP_LATENCY_SPIKE", "0.8"),
+                ),
+            ):
+                result = subprocess.run(
+                    common + arguments,
+                    env={**os.environ, "PYTHON": sys.executable},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                args = json.loads(result.stdout.splitlines()[0])
+                actual = tuple(
+                    args[args.index(option) + 1]
+                    for option in (
+                        "--seed",
+                        "--fault-window",
+                        "--fault-types",
+                        "--burst-sensitivity",
+                    )
+                )
+                self.assertEqual(actual, expected)
 
     def test_tmux_launcher_starts_or_reuses_named_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
