@@ -927,3 +927,30 @@ Todas las pruebas requieren muestras y diseño apropiados; el bootstrap supone
 observaciones independientes e intercambiables y no aplica automáticamente el
 tamaño efectivo ni corrige dependencia temporal. Consulta los supuestos y
 limitaciones incluidos en cada resultado antes de interpretar una conclusión.
+
+### Validación confirmatoria V16.3
+
+`v16.validation.confirm_protocol` recibe escenarios exploratorios ya
+clasificados por una métrica y dirección explícitas. Selecciona los tres
+mejores, los tres peores y las posiciones 40–60% del ranking ordinal, añade
+controles con `fault_mode=none` y aleatoriza el orden. El llamador debe aportar
+**todas** las semillas históricas conocidas para evitar su reutilización. Cada
+escenario y su control comparten semilla por repetición; las semillas de otras
+repeticiones son distintas. Ampliar el plan conserva las ejecuciones previas.
+Generar un plan no ejecuta campañas ni modifica datos.
+
+`repetition_decision` evalúa el ancho relativo del intervalo t frente a
+`epsilon`, con límites explícitos de repeticiones. La media cero o la varianza
+observada cero no demuestran convergencia. Comprobar repetidamente intervalos
+ordinarios es una **heurística de parada**, no garantiza cobertura secuencial.
+
+`compare_paired` exige bloques predefinidos, condiciones coincidentes que
+incluyan arquitectura y escenario, métrica y justificación de emparejamiento,
+y semillas disjuntas entre fases. No infiere parejas desde resúmenes sin esos
+datos. `promotion_decisions` ajusta los p-valores de la familia completa y
+bloquea la promoción salvo que `p_adjusted < 0.05`, el efecto pareado sea
+favorable y alcance el mínimo definido. Exige además que el llamador declare
+evidencia de horizonte fijo: tras la parada adaptativa se necesita un holdout
+independiente de tamaño prefijado para utilizar los p-valores t ordinarios.
+Esta declaración y la validez de los bloques deben verificarse externamente;
+el módulo no despliega ni promociona arquitecturas.
