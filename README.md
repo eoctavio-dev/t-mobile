@@ -1005,3 +1005,19 @@ con `pair_id`, `matched_conditions`, `observed_at`, `baseline_latency_ms` e
 cuando falta evidencia. Los resets de contador entre snapshots que no causan
 una disminución observable no pueden detectarse. Las condiciones pareadas y
 los tiempos de recuperación son declaraciones del productor, no garantías.
+
+### Comparación de arquitecturas V16.5
+
+`v16.architectures.catalog` define las topologías de telemetría y modelos de
+runtime solicitados como descriptores. Su presencia en el catálogo **no**
+significa que estén implementados o desplegados.
+
+`v16.architectures.comparator.compare_architectures` compara observaciones
+reales de dos arquitecturas solo si coinciden `agents_count`, `concurrency`,
+`target_rps`, `traffic_shape` y `fault_mode` en todas las corridas. Rechaza
+campos ausentes, controles numéricos inválidos, texto vacío, IDs duplicados y
+controles de texto declarados desconocidos, además de mezclas de arquitecturas.
+Las métricas se solicitan explícitamente; si alguna
+observación es `null`, informa la falta y no calcula una diferencia completa.
+El resultado es descriptivo: no controla automáticamente semillas, entorno o
+momento, y no demuestra significancia estadística ni causalidad.
