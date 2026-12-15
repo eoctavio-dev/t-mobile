@@ -1016,7 +1016,8 @@ significa que estén implementados o desplegados.
 reales de dos arquitecturas solo si coinciden `agents_count`, `concurrency`,
 `target_rps`, `traffic_shape` y `fault_mode` en todas las corridas. Rechaza
 campos ausentes, controles numéricos inválidos, texto vacío, IDs duplicados y
-mezclas de arquitecturas. Las métricas se solicitan explícitamente; si alguna
+controles de texto declarados desconocidos, además de mezclas de arquitecturas.
+Las métricas se solicitan explícitamente; si alguna
 observación es `null`, informa la falta y no calcula una diferencia completa.
 El resultado es descriptivo: no controla automáticamente semillas, entorno o
 momento, y no demuestra significancia estadística ni causalidad.

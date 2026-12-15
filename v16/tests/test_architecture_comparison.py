@@ -72,6 +72,7 @@ class ArchitectureComparisonTests(unittest.TestCase):
             ("target_rps", float("nan")),
             ("traffic_shape", ""),
             ("fault_mode", None),
+            ("fault_mode", "UNOBSERVED"),
         ):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 compare_architectures(

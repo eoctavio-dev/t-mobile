@@ -46,6 +46,8 @@ def _controls(values: Mapping[str, object]) -> dict[str, object]:
             value = float(value)
         elif not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field} must be a non-empty string")
+        elif value.strip().casefold() in {"unknown", "unobserved"}:
+            raise ValueError(f"{field} must be observed before comparison")
         result[field] = value
     return result
 
