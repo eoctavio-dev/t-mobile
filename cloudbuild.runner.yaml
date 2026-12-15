@@ -1,0 +1,5 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-f', 'Dockerfile.runner', '-t', 'us-central1-docker.pkg.dev/t-mobile-geap-sbox/agent-lab/geap-load-runner:latest', '.']
+images:
+  - 'us-central1-docker.pkg.dev/t-mobile-geap-sbox/agent-lab/geap-load-runner:latest'

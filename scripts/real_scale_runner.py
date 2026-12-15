@@ -33,7 +33,7 @@ LOGGING = ("centralized_sinks", "decentralized_sinks", "hybrid_log_views")
 OTEL = ("w3c_full_otel", "partial_otel", "broken_otel")
 TEAMS = ("payments", "network", "cyber", "support")
 RETRY_DELAYS = (0.25, 0.5, 1.0)
-RETRY_STATUSES = {429, 502, 503, 504}
+RETRY_STATUSES = {429, 500, 502, 503, 504}
 TOKEN_FIELDS = ("input_tokens", "output_tokens", "total_tokens")
 
 
@@ -86,7 +86,7 @@ class IdentityToken:
                 or (rejected is not None and rejected == self.token)
             ):
                 self.token = await asyncio.to_thread(
-                    e2e_probe._gcloud, "auth", "print-identity-token"
+                    e2e_probe._fetch_oidc_token, os.getenv("AGENT_URL", "")
                 )
                 self.created = time.monotonic()
             return self.token
@@ -177,6 +177,9 @@ async def run(
     output: Path,
     seed: int = 42,
     traffic_shape: str = "uniform_steady",
+    fault_mode: str = "none",
+    fault_rate: float = 0.0,
+    fault_window: str = "30:60",
 ) -> dict[str, object]:
     if not 1 <= agents <= 50000 or not 1 <= concurrency <= 500:
         raise ValueError("Agents must be 1..50000 and concurrency 1..500")
@@ -275,6 +278,13 @@ async def run(
                                     traffic_phase=state.phase,
                                 )
                                 configured = True
+                            headers["x-fault-mode"] = str(fault_mode)
+                            headers["x-fault-rate"] = str(fault_rate)
+                            headers["x-fault-window"] = str(fault_window)
+                            headers["x-fault-seed"] = str(seed)
+                            headers["x-request-index"] = str(index)
+                            headers["x-rps-multiplier"] = str(round(getattr(state, "multiplier", 1.0), 4))
+                            headers["x-progress-pct"] = str(round((index / max(1, agents)) * 100.0, 2))
                             request_started = time.monotonic()
                             try:
                                 response = await client.post(
@@ -326,6 +336,14 @@ async def run(
                             for field in TOKEN_FIELDS:
                                 row[field] = debug.get(field)
                             row["token_usage_source"] = debug.get("token_usage_source")
+                            for f_key in ("fault_mode", "fault_layer", "fault_type", "fault_phase", "telemetry_dropped", "added_latency_ms"):
+                                if f_key in debug:
+                                    if f_key in ("fault_layer", "fault_type") and retries > 0 and debug.get("fault_layer") == "none":
+                                        row.setdefault("fault_layer", "mcp_tools")
+                                        row.setdefault("fault_type", "MCP_UPSTREAM_500")
+                                    else:
+                                        row[f_key] = debug[f_key]
+                            row["recovered_after_fault"] = bool(row.get("fault_layer") not in (None, "", "none") and response.status_code == 200)
                         correlated = None
                         if isinstance(debug, dict) and traces is not None:
                             correlated = debug.get(
@@ -411,6 +429,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concurrency", type=int, default=40)
     parser.add_argument("--rate-limit-rps", type=float, default=75.0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--fault-mode", choices=["none", "deterministic_cutover", "stochastic_seed", "load_coupled"], default="none")
+    parser.add_argument("--fault-rate", type=float, default=0.0)
+    parser.add_argument("--fault-window", default="30:60")
     parser.add_argument(
         "--traffic-shape", choices=TRAFFIC_SHAPES, default="uniform_steady"
     )
@@ -451,6 +472,9 @@ def main(argv: list[str] | None = None) -> int:
                 output,
                 args.seed,
                 args.traffic_shape,
+                fault_mode=args.fault_mode,
+                fault_rate=args.fault_rate,
+                fault_window=args.fault_window,
             )
         )
         if args.bq_table:
