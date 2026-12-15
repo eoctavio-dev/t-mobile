@@ -954,3 +954,54 @@ evidencia de horizonte fijo: tras la parada adaptativa se necesita un holdout
 independiente de tamaño prefijado para utilizar los p-valores t ordinarios.
 Esta declaración y la validez de los bloques deben verificarse externamente;
 el módulo no despliega ni promociona arquitecturas.
+
+### Integridad de telemetría V16.4
+
+`v16.telemetry.reconciler` lee JSONL o JSONL gzip en modo de solo lectura y
+escribe un resumen JSON a stdout. Los registros existentes de `real_scale_runner`
+y de benchmark se reportan por separado: sus campos `correlated` y
+`trace_propagated` no son equivalentes y no prueban ingestión en el collector.
+La reconciliación conserva los identificadores únicos en memoria; dimensiona
+el proceso según el tamaño de los inventarios.
+
+```bash
+python -m v16.telemetry.reconciler datasets/campaign.jsonl.gz \
+  --as-of 2026-01-01T00:01:00Z --window-seconds 30
+```
+
+Para reconciliar spans y logs se necesitan inventarios explícitos. Cada línea
+debe identificar `record_type` (`expected` u `observed`), `signal` (`span` o
+`log`), `event_id`, `trace_id` y `span_id` W3C no nulos, `project_id`,
+`destination` y `event_time` con zona horaria. La observación incluye también
+`observed_at`; ambos registros deben conservar el mismo `event_time`. El
+esperado incluye `sampling_decision` (`KEEP`, `DROP` o `UNKNOWN`) y,
+opcionalmente, `logging_strategy`. Por ejemplo:
+
+```json
+{"record_type":"expected","signal":"span","event_id":"e1","trace_id":"11111111111111111111111111111111","span_id":"2222222222222222","project_id":"p1","destination":"sink1","event_time":"2026-01-01T00:00:00Z","sampling_decision":"KEEP","logging_strategy":"hybrid_log_views"}
+{"record_type":"observed","signal":"span","event_id":"e1","trace_id":"11111111111111111111111111111111","span_id":"2222222222222222","project_id":"p1","destination":"sink1","event_time":"2026-01-01T00:00:00Z","observed_at":"2026-01-01T00:00:03Z"}
+```
+
+Solo un `DROP` explícito no observado bajo inventarios completos se clasifica
+como descarte intencional relativo a la evidencia; si aparece una observación,
+se informa la contradicción. `partial_otel` por sí solo no acredita sampling.
+Expectativas pendientes o de sampling desconocido no se clasifican como pérdida.
+Las tasas de completitud, ausencia, enrutamiento
+y aislamiento son `null` salvo que el operador declare `--inventory-complete`
+tras verificar externamente que ambos inventarios están completos para el
+alcance y el corte. Aun entonces, una expectativa ausente es **evidencia no
+encontrada**, no prueba de pérdida física del collector. Las llegadas tardías
+observadas antes de `--as-of` se cuentan por separado, no como ausentes.
+
+Los duplicados de spans se identifican por proyecto, destino, trace y span;
+los de logs, por proyecto, destino y `event_id`. El aislamiento entre proyectos
+solo evalúa identidades presentes en el inventario esperado. La latencia
+`observed_at - event_time` mide retraso observado, no confirma ingestión.
+El resumen también acepta `collector_snapshot` con `collector_id`,
+`observed_at`, `accepted_spans_total` y/o `utilization_rho`; `overhead_pair`
+con `pair_id`, `matched_conditions`, `observed_at`, `baseline_latency_ms` e
+`instrumented_latency_ms`; y `recovery` con `incident_id`,
+`incident_started_at` y `recovered_at`. Sus resultados son `null` o vacíos
+cuando falta evidencia. Los resets de contador entre snapshots que no causan
+una disminución observable no pueden detectarse. Las condiciones pareadas y
+los tiempos de recuperación son declaraciones del productor, no garantías.
