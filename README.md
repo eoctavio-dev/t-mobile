@@ -902,6 +902,9 @@ espejo requiere conservar SQLite y se ejecuta al abrir el ledger.
 
 El módulo inicial `v16.stats.inference` calcula estadísticos descriptivos,
 percentiles por interpolación lineal e intervalos bootstrap percentiles para la
-media con semilla reproducible. El bootstrap presupone observaciones
-independientes e intercambiables; no corrige dependencia temporal. Las demás
-pruebas y análisis de V16.2 todavía no están implementados.
+media con semilla reproducible. También calcula covarianza muestral,
+correlaciones de Pearson y Spearman, tamaños de efecto Cohen y Cliff, y ajustes
+de p-valores Holm y Benjamini-Hochberg. El bootstrap presupone observaciones
+independientes e intercambiables y no corrige dependencia temporal; los demás
+supuestos están documentados en cada función. Las demás pruebas y análisis
+de V16.2 todavía no están implementados.

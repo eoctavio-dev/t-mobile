@@ -1,6 +1,13 @@
 import unittest
 
-from v16.stats.inference import bootstrap_mean_interval, describe, percentile
+from v16.stats.inference import (
+    adjust_p_values,
+    bootstrap_mean_interval,
+    describe,
+    independent_effect_sizes,
+    paired_statistics,
+    percentile,
+)
 
 
 class DescriptiveInferenceTests(unittest.TestCase):
@@ -31,3 +38,42 @@ class DescriptiveInferenceTests(unittest.TestCase):
             bootstrap_mean_interval([1.0], seed=1)
         with self.assertRaises(ValueError):
             percentile([1.0], 1.1)
+
+    def test_paired_statistics_handle_ties_and_constant_samples(self) -> None:
+        result = paired_statistics([1, 2, 2, 3], [4, 3, 3, 2])
+        self.assertAlmostEqual(result["sample_covariance"], -2 / 3)
+        self.assertAlmostEqual(result["pearson"], -1.0)
+        self.assertAlmostEqual(result["spearman"], -1.0)
+        constant = paired_statistics([1, 1], [1, 2])
+        self.assertEqual(constant["sample_covariance"], 0)
+        self.assertIsNone(constant["pearson"])
+        self.assertIsNone(constant["spearman"])
+        with self.assertRaises(ValueError):
+            paired_statistics([1, 2], [1])
+
+    def test_effect_sizes_include_ties_and_undefined_pooled_sd(self) -> None:
+        result = independent_effect_sizes([1, 2, 3], [2, 3, 4])
+        self.assertAlmostEqual(result["cohens_d"], -1)
+        self.assertAlmostEqual(result["cliffs_delta"], -5 / 9)
+        constant = independent_effect_sizes([1, 1], [2, 2])
+        self.assertIsNone(constant["cohens_d"])
+        self.assertEqual(constant["cliffs_delta"], -1)
+        with self.assertRaises(ValueError):
+            independent_effect_sizes([1], [2, 3])
+
+    def test_p_adjustment_preserves_order_and_handles_ties(self) -> None:
+        values = [0.01, 0.04, 0.03, 0.002]
+        for method, expected in (
+            ("holm", [0.03, 0.06, 0.06, 0.008]),
+            ("benjamini_hochberg", [0.02, 0.04, 0.04, 0.008]),
+        ):
+            result = adjust_p_values(values, method=method)
+            for actual, expected_value in zip(result, expected, strict=True):
+                self.assertAlmostEqual(actual, expected_value)
+        self.assertEqual(adjust_p_values([0.05, 0.05], method="holm"), [0.1, 0.1])
+        self.assertEqual(adjust_p_values([], method="holm"), [])
+        for values in ([1.1], [float("nan")], [True]):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                adjust_p_values(values, method="holm")
+        with self.assertRaises(ValueError):
+            adjust_p_values([], method="unknown")
