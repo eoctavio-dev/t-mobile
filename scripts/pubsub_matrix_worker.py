@@ -4,11 +4,14 @@ import os
 import subprocess
 import sys
 import time
+
 from google.cloud import pubsub_v1
 
 PROJECT_ID = os.getenv("PROJECT_ID", "t-mobile-geap-sbox")
 SUBSCRIPTION_ID = os.getenv("SUBSCRIPTION_ID", "geap-matrix-worker")
-AGENT_URL = os.getenv("AGENT_URL", "https://agent-observability-service-h7ncf5hbzq-uc.a.run.app")
+AGENT_URL = os.getenv(
+    "AGENT_URL", "https://agent-observability-service-h7ncf5hbzq-uc.a.run.app"
+)
 GCS_BUCKET = os.getenv("GCS_BUCKET", "gs://t-mobile-geap-sbox-datasets")
 
 
@@ -30,9 +33,15 @@ def process_message(payload_raw: str) -> None:
     if base_run_tag:
         env["BASE_RUN_TAG"] = base_run_tag
 
-    print(f"\n=== [Pub/Sub Worker] Iniciando pipeline: run_mode={run_mode}, run_tag={run_tag} ===", flush=True)
-    res = subprocess.run(["./scripts/job_entrypoint.sh"], env=env)
-    print(f"=== [Pub/Sub Worker] Finalizado {run_tag} con exit_code={res.returncode} ===\n", flush=True)
+    print(
+        f"\n=== [Pub/Sub Worker] Iniciando pipeline: run_mode={run_mode}, run_tag={run_tag} ===",
+        flush=True,
+    )
+    res = subprocess.run(["./scripts/job_entrypoint.sh"], env=env, check=False)
+    print(
+        f"=== [Pub/Sub Worker] Finalizado {run_tag} con exit_code={res.returncode} ===\n",
+        flush=True,
+    )
 
 
 def main() -> None:
@@ -46,7 +55,7 @@ def main() -> None:
                 request={"subscription": sub_path, "max_messages": 1},
                 timeout=30.0,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             if "DeadlineExceeded" not in type(exc).__name__ and "504" not in str(exc):
                 print(f"Aviso en pull: {exc}", file=sys.stderr, flush=True)
             time.sleep(2)
@@ -58,7 +67,9 @@ def main() -> None:
         for msg in response.received_messages:
             data = msg.message.data.decode("utf-8", errors="replace")
             print(f"Mensaje recibido [{msg.message.message_id}]: {data}", flush=True)
-            subscriber.acknowledge(request={"subscription": sub_path, "ack_ids": [msg.ack_id]})
+            subscriber.acknowledge(
+                request={"subscription": sub_path, "ack_ids": [msg.ack_id]}
+            )
             process_message(data)
 
 

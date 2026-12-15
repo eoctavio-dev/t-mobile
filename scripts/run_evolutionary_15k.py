@@ -7,8 +7,8 @@ from collections import defaultdict
 from pathlib import Path
 
 TIERS_15K = [
-    {"agents": 2500,  "concurrency": 80,  "rps": 250},
-    {"agents": 5000,  "concurrency": 120, "rps": 400},
+    {"agents": 2500, "concurrency": 80, "rps": 250},
+    {"agents": 5000, "concurrency": 120, "rps": 400},
     {"agents": 10000, "concurrency": 180, "rps": 650},
     {"agents": 15000, "concurrency": 240, "rps": 900},
 ]
@@ -40,7 +40,11 @@ def load_1k_summaries(reports_dir: Path):
     for path in sorted(reports_dir.glob("summary_idSeed_*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         stem = path.stem.replace("summary_idSeed_", "")
-        if int(data.get("agents_count", 0)) != 1000 or len(stem) != 6 or not stem.isdigit():
+        if (
+            int(data.get("agents_count", 0)) != 1000
+            or len(stem) != 6
+            or not stem.isdigit()
+        ):
             continue
         fmode, frate, fwin = infer_fault_from_filename(path, data)
         key = (
@@ -84,23 +88,30 @@ def main():
     reports_dir = Path("reports")
     groups = load_1k_summaries(reports_dir)
     if not groups:
-        print("ERROR: No se encontraron resúmenes de 1,000 agentes en reports/summary_idSeed_*.json", file=sys.stderr)
+        print(
+            "ERROR: No se encontraron resúmenes de 1,000 agentes en reports/summary_idSeed_*.json",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     ranked = []
     for (shape, fmode, frate, fwin), runs in groups.items():
         metrics = score_group(runs)
-        ranked.append({
-            "traffic_shape": shape,
-            "fault_mode": fmode,
-            "fault_rate": frate,
-            "fault_window": fwin,
-            **metrics,
-        })
+        ranked.append(
+            {
+                "traffic_shape": shape,
+                "fault_mode": fmode,
+                "fault_rate": frate,
+                "fault_window": fwin,
+                **metrics,
+            }
+        )
 
     ranked.sort(key=lambda x: x["resilience_score"], reverse=True)
     best_3 = ranked[:3]
-    worst_3 = list(reversed(ranked[-3:])) if len(ranked) >= 3 else list(reversed(ranked))
+    worst_3 = (
+        list(reversed(ranked[-3:])) if len(ranked) >= 3 else list(reversed(ranked))
+    )
 
     selection = {
         "total_regimes_evaluated": len(ranked),
@@ -111,14 +122,21 @@ def main():
     out_sel = reports_dir / "selection_best_worst_1k.json"
     out_sel.write_text(json.dumps(selection, indent=2), encoding="utf-8")
     print(f"=== Selección guardada en {out_sel} ===")
-    print("TOP 3 MEJORES:", [(c["traffic_shape"], c["fault_mode"], c["resilience_score"]) for c in best_3])
-    print("TOP 3 PEORES: ", [(c["traffic_shape"], c["fault_mode"], c["resilience_score"]) for c in worst_3])
+    print(
+        "TOP 3 MEJORES:",
+        [(c["traffic_shape"], c["fault_mode"], c["resilience_score"]) for c in best_3],
+    )
+    print(
+        "TOP 3 PEORES: ",
+        [(c["traffic_shape"], c["fault_mode"], c["resilience_score"]) for c in worst_3],
+    )
 
     if os.getenv("ANALYZE_ONLY", "0") == "1":
         return
 
-    candidates = [("BEST", idx + 1, c) for idx, c in enumerate(best_3)] + \
-                 [("WORST", idx + 1, c) for idx, c in enumerate(worst_3)]
+    candidates = [("BEST", idx + 1, c) for idx, c in enumerate(best_3)] + [
+        ("WORST", idx + 1, c) for idx, c in enumerate(worst_3)
+    ]
 
     for bucket, rank_idx, cfg in candidates:
         for tier in TIERS_15K:
@@ -127,7 +145,9 @@ def main():
             rps = tier["rps"]
             tag = "91" if bucket == "BEST" else "92"
             id_seed = f"{tag}{rank_idx}{agents}"
-            print(f"\n>>> Ejecutando [{bucket} #{rank_idx}] {cfg['traffic_shape']} | {cfg['fault_mode']} | {agents} agentes (conc={conc}, rps={rps}) <<<")
+            print(
+                f"\n>>> Ejecutando [{bucket} #{rank_idx}] {cfg['traffic_shape']} | {cfg['fault_mode']} | {agents} agentes (conc={conc}, rps={rps}) <<<"
+            )
             cmd = [
                 "./scripts/run_campaign_persistent.sh",
                 id_seed,

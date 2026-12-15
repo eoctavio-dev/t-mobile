@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import json
 import subprocess
+
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -32,7 +34,8 @@ ORDER BY agents_count ASC
 def main():
     print("[1/3] Consultando BigQuery (exp_matrix_110_complete)...")
     cmd = [
-        "bq", "query",
+        "bq",
+        "query",
         "--project_id=t-mobile-geap-sbox",
         "--use_legacy_sql=false",
         "--format=json",
@@ -66,7 +69,8 @@ def main():
             vals = []
             for st in steps:
                 matched = [
-                    float(r["p95_ms"]) for r in rows
+                    float(r["p95_ms"])
+                    for r in rows
                     if int(r["agents_count"]) == st
                     and r["load_regime"] == regime
                     and r["logging_strategy"] == strat
@@ -78,7 +82,9 @@ def main():
 
         ax.set_xscale("log")
         ax.set_xticks(steps)
-        ax.set_xticklabels([f"{s:,}" for s in steps], rotation=35, ha="right", fontsize=8.5)
+        ax.set_xticklabels(
+            [f"{s:,}" for s in steps], rotation=35, ha="right", fontsize=8.5
+        )
         ax.set_xlabel("Agents Count (Log Scale)", fontweight="bold")
         ax.set_ylabel("P95 Latency (ms)", fontweight="bold")
         ax.set_title(title, fontweight="bold")
@@ -97,30 +103,58 @@ def main():
     print("[3/3] Generando traceability_loss_curve.png...")
     fig, ax = plt.subplots(figsize=(9.5, 5.0), dpi=180)
     otel_styles = {
-        "broken_otel": ("broken_otel (Text Logs / No W3C Header)", "#EF4444", "x", "--"),
-        "partial_otel": ("partial_otel (Drops traceparent at MCP Hop)", "#F59E0B", "s", "-."),
-        "w3c_full_otel": ("w3c_full_otel (End-to-End W3C Propagation)", "#10B981", "o", "-"),
+        "broken_otel": (
+            "broken_otel (Text Logs / No W3C Header)",
+            "#EF4444",
+            "x",
+            "--",
+        ),
+        "partial_otel": (
+            "partial_otel (Drops traceparent at MCP Hop)",
+            "#F59E0B",
+            "s",
+            "-.",
+        ),
+        "w3c_full_otel": (
+            "w3c_full_otel (End-to-End W3C Propagation)",
+            "#10B981",
+            "o",
+            "-",
+        ),
     }
 
     for otel_s, (lbl, col, mk, ls) in otel_styles.items():
         loss_vals = []
         for st in steps:
             matched = [
-                float(r["trace_loss_pct"]) for r in rows
+                float(r["trace_loss_pct"])
+                for r in rows
                 if int(r["agents_count"]) == st
                 and r["otel_strategy"] == otel_s
                 and r["load_regime"] == "STRESS_BURST"
                 and r.get("trace_loss_pct") is not None
             ]
             loss_vals.append(float(np.mean(matched)) if matched else np.nan)
-        ax.plot(steps, loss_vals, marker=mk, color=col, linestyle=ls, linewidth=2.5, markersize=7, label=lbl)
+        ax.plot(
+            steps,
+            loss_vals,
+            marker=mk,
+            color=col,
+            linestyle=ls,
+            linewidth=2.5,
+            markersize=7,
+            label=lbl,
+        )
 
     ax.set_xscale("log")
     ax.set_xticks(steps)
     ax.set_xticklabels([f"{s:,}" for s in steps], rotation=35, ha="right", fontsize=9)
     ax.set_xlabel("Agents Count Under Stress Load (Log Scale)", fontweight="bold")
     ax.set_ylabel("Traceability Loss Rate (% Orphaned / Lost Spans)", fontweight="bold")
-    ax.set_title("Traceability Loss Curve Under Stress Load (5 to 50,000 Agents)", fontweight="bold")
+    ax.set_title(
+        "Traceability Loss Curve Under Stress Load (5 to 50,000 Agents)",
+        fontweight="bold",
+    )
     ax.set_ylim(-5, 110)
     ax.grid(True, which="both", linestyle="--", alpha=0.35)
     ax.spines["top"].set_visible(False)
