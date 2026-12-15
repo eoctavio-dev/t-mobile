@@ -1100,3 +1100,32 @@ Los pesos escalares son opcionales y solo se aceptan con `weight_rationale` y
 un peso explícito por objetivo. Las puntuaciones usan normalización min-max
 entre candidatos factibles; dependen del conjunto comparado y no sustituyen al
 frente de Pareto.
+
+### Perfil de despliegue V16.9
+
+`v16.profiler.deploy_dag` analiza tiempos registrados de las 13 etapas
+definidas en `STAGES`. Para cada ejecución requiere un JSONL o JSONL gzip con
+una fila por etapa: `execution_id`, `stage`, `started_at`, `finished_at`,
+`source_ref` y `context` con `pipeline_id`, `environment` y `architecture_id`.
+Los tiempos deben tener zona horaria y proceder de relojes sincronizados. Se
+rechazan etapas ausentes, repetidas o incompatibles con las dependencias.
+
+El usuario aporta además un JSON con las 13 etapas como claves y una lista de
+predecesoras por etapa; el módulo no inventa un DAG para el pipeline:
+
+```bash
+python -m v16.profiler.deploy_dag reports/v16/timings.jsonl \
+  --dependencies reports/v16/dependencies.json --evidence-kind measured
+```
+
+El informe incluye SHA-256 de los archivos leídos, ruta crítica, número de rutas
+empatadas, holguras y duración por etapa, además de variabilidad entre
+ejecuciones con contexto idéntico. `source_ref` y `evidence_kind` son
+declaraciones del usuario: el hash demuestra qué archivo se analizó, no su
+autenticidad. Los datos de prueba deben etiquetarse `synthetic_test`.
+
+La ganancia de paralelización compara una ejecución **hipotética serial** con
+el tiempo ideal según el DAG y las duraciones aportadas; no es una ganancia
+medida ni necesariamente alcanzable. La lista de etapas críticas por duración
+no atribuye causas. Dependencias, contexto y evidencia deben verificarse
+externamente.
