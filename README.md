@@ -870,3 +870,16 @@ Con el entorno virtual activado:
 make install
 make test
 ```
+
+### Integridad experimental V16
+
+`v16.integrity.artifacts.validate_artifacts(dataset, report)` valida un JSONL
+o JSONL gzip contra el campo `requests` de su resumen y devuelve los SHA-256
+de ambos archivos sin modificarlos. Un conteo incorrecto o JSON inválido
+produce un error. El hash del dataset corresponde a los bytes almacenados,
+incluida la compresión. Esto no verifica por sí solo el origen ni la entrega
+de los datos. El ledger y la recuperación de tareas aún no están integrados.
+
+```bash
+python -m pytest -v v16/tests/
+```
