@@ -353,6 +353,56 @@ class CampaignTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("summary already exists", result.stderr)
 
+    def test_persistent_script_accepts_both_fault_argument_orders(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "scripts"
+            directory.mkdir()
+            shutil.copy(ROOT / "scripts/run_campaign_persistent.sh", directory)
+            (directory / "real_scale_runner.py").write_text(
+                "import json, sys\nprint(json.dumps(sys.argv[1:]))\n"
+            )
+            common = [
+                "/bin/bash",
+                str(directory / "run_campaign_persistent.sh"),
+                "42",
+                "1",
+                "1",
+                "10",
+                "",
+                "uniform_steady",
+                "stochastic_seed",
+                "0.5",
+            ]
+            for arguments, expected in (
+                (
+                    ["25:55", "101"],
+                    ("101", "25:55", "MCP_UPSTREAM_500,MCP_LATENCY_SPIKE", "0.65"),
+                ),
+                (
+                    ["MCP_LATENCY_SPIKE", "20:40", "0.8"],
+                    ("42", "20:40", "MCP_LATENCY_SPIKE", "0.8"),
+                ),
+            ):
+                result = subprocess.run(
+                    common + arguments,
+                    env={**os.environ, "PYTHON": sys.executable},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                args = json.loads(result.stdout.splitlines()[0])
+                actual = tuple(
+                    args[args.index(option) + 1]
+                    for option in (
+                        "--seed",
+                        "--fault-window",
+                        "--fault-types",
+                        "--burst-sensitivity",
+                    )
+                )
+                self.assertEqual(actual, expected)
+
     def test_tmux_launcher_starts_or_reuses_named_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

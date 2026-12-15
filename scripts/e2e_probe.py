@@ -36,6 +36,64 @@ def _gcloud(*args: str) -> str:
     return value
 
 
+_OIDC_CACHE = {"token": "", "expires_at": 0.0}
+_OIDC_LOCK = None
+
+
+def _fetch_oidc_token(
+    audience: str | None = None, *, force_refresh: bool = False
+) -> str:
+    global _OIDC_LOCK
+    import threading
+    import time
+
+    if _OIDC_LOCK is None:
+        _OIDC_LOCK = threading.Lock()
+
+    env_tok = os.getenv("RUNNER_ID_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+
+    now = time.time()
+    if not force_refresh and _OIDC_CACHE["token"] and now < _OIDC_CACHE["expires_at"]:
+        return _OIDC_CACHE["token"]
+
+    with _OIDC_LOCK:
+        now = time.time()
+        if (
+            not force_refresh
+            and _OIDC_CACHE["token"]
+            and now < _OIDC_CACHE["expires_at"]
+        ):
+            return _OIDC_CACHE["token"]
+
+        target_aud = (audience or os.getenv("AGENT_URL") or "").rstrip("/")
+        if target_aud:
+            try:
+                import google.auth.transport.requests
+                import google.oauth2.id_token
+
+                req = google.auth.transport.requests.Request()
+                tok = google.oauth2.id_token.fetch_id_token(req, target_aud)
+                if tok:
+                    _OIDC_CACHE["token"] = tok
+                    _OIDC_CACHE["expires_at"] = now + 2700
+                    return tok
+            except Exception:  # noqa: BLE001, S110
+                pass
+
+        for attempt in range(4):
+            try:
+                tok = _gcloud("auth", "print-identity-token")
+                if tok:
+                    _OIDC_CACHE["token"] = tok
+                    _OIDC_CACHE["expires_at"] = time.time() + 2700
+                    return tok
+            except Exception:  # noqa: BLE001
+                time.sleep(0.3 * (attempt + 1))
+        raise RuntimeError("No se pudo obtener OIDC token tras 4 reintentos")
+
+
 def _connection(args: argparse.Namespace) -> tuple[str, str]:
     url = (
         args.base_url
@@ -53,11 +111,7 @@ def _connection(args: argparse.Namespace) -> tuple[str, str]:
             "--format=value(status.url)",
         )
     )
-    token = (
-        args.token
-        if args.token is not None
-        else _gcloud("auth", "print-identity-token")
-    )
+    token = args.token if args.token is not None else _fetch_oidc_token(url)
     if token and not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
         raise ValueError("Invalid bearer token")
     parsed = urllib.parse.urlsplit(url)

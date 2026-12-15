@@ -7,7 +7,6 @@
 .ruff_cache/
 datasets/
 tests/
-scripts/
 *.md
 *.code-workspace
 requirements-dev.txt

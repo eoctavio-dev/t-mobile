@@ -1,4 +1,9 @@
-import json, subprocess, matplotlib
+#!/usr/bin/env python3
+import json
+import subprocess
+
+import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -15,22 +20,114 @@ GROUP BY traffic_shape, agents_count, logging_strategy, otel_strategy
 ORDER BY traffic_shape, agents_count ASC
 """
 
-raw = subprocess.check_output(["bq", "query", "--project_id=t-mobile-geap-sbox", "--use_legacy_sql=false", "--format=json", "--max_rows=5000", QUERY], text=True)
-rows = json.loads(raw[raw.find("["):])
+raw = subprocess.check_output(
+    [
+        "bq",
+        "query",
+        "--project_id=t-mobile-geap-sbox",
+        "--use_legacy_sql=false",
+        "--format=json",
+        "--max_rows=5000",
+        QUERY,
+    ],
+    text=True,
+)
+rows = json.loads(raw[raw.find("[") :])
 shapes = sorted({r["traffic_shape"] for r in rows})
 steps = sorted({int(r["agents_count"]) for r in rows})
-lookup = {(r["traffic_shape"], r["logging_strategy"], r["otel_strategy"], int(r["agents_count"])): float(r["p95_ms"]) for r in rows if r.get("p95_ms") is not None}
+lookup = {
+    (
+        r["traffic_shape"],
+        r["logging_strategy"],
+        r["otel_strategy"],
+        int(r["agents_count"]),
+    ): float(r["p95_ms"])
+    for r in rows
+    if r.get("p95_ms") is not None
+}
 
 combos = [
-    ("hybrid_log_views",    "w3c_full_otel", "Hybrid Log Views + W3C Full (Target)", "#E20074", "-",  "^", 2.4),
-    ("centralized_sinks",   "w3c_full_otel", "Centralized Sinks + W3C Full",         "#2563EB", "-",  "o", 2.0),
-    ("decentralized_sinks", "w3c_full_otel", "Decentralized Sinks + W3C Full",       "#D97706", "-",  "s", 2.0),
-    ("hybrid_log_views",    "partial_otel",  "Hybrid Log Views + Partial OTel",      "#F472B6", "--", "^", 1.4),
-    ("centralized_sinks",   "partial_otel",  "Centralized Sinks + Partial OTel",     "#60A5FA", "--", "o", 1.4),
-    ("decentralized_sinks", "partial_otel",  "Decentralized Sinks + Partial OTel",   "#FBBF24", "--", "s", 1.4),
-    ("hybrid_log_views",    "broken_otel",   "Hybrid Log Views + Broken OTel",       "#9D174D", ":",  "x", 1.3),
-    ("centralized_sinks",   "broken_otel",   "Centralized Sinks + Broken OTel",      "#1E3A8A", ":",  "x", 1.3),
-    ("decentralized_sinks", "broken_otel",   "Decentralized Sinks + Broken OTel",    "#78350F", ":",  "x", 1.3),
+    (
+        "hybrid_log_views",
+        "w3c_full_otel",
+        "Hybrid Log Views + W3C Full (Target)",
+        "#E20074",
+        "-",
+        "^",
+        2.4,
+    ),
+    (
+        "centralized_sinks",
+        "w3c_full_otel",
+        "Centralized Sinks + W3C Full",
+        "#2563EB",
+        "-",
+        "o",
+        2.0,
+    ),
+    (
+        "decentralized_sinks",
+        "w3c_full_otel",
+        "Decentralized Sinks + W3C Full",
+        "#D97706",
+        "-",
+        "s",
+        2.0,
+    ),
+    (
+        "hybrid_log_views",
+        "partial_otel",
+        "Hybrid Log Views + Partial OTel",
+        "#F472B6",
+        "--",
+        "^",
+        1.4,
+    ),
+    (
+        "centralized_sinks",
+        "partial_otel",
+        "Centralized Sinks + Partial OTel",
+        "#60A5FA",
+        "--",
+        "o",
+        1.4,
+    ),
+    (
+        "decentralized_sinks",
+        "partial_otel",
+        "Decentralized Sinks + Partial OTel",
+        "#FBBF24",
+        "--",
+        "s",
+        1.4,
+    ),
+    (
+        "hybrid_log_views",
+        "broken_otel",
+        "Hybrid Log Views + Broken OTel",
+        "#9D174D",
+        ":",
+        "x",
+        1.3,
+    ),
+    (
+        "centralized_sinks",
+        "broken_otel",
+        "Centralized Sinks + Broken OTel",
+        "#1E3A8A",
+        ":",
+        "x",
+        1.3,
+    ),
+    (
+        "decentralized_sinks",
+        "broken_otel",
+        "Decentralized Sinks + Broken OTel",
+        "#78350F",
+        ":",
+        "x",
+        1.3,
+    ),
 ]
 
 fig, axes = plt.subplots(4, 3, figsize=(18, 16), dpi=180, sharex=True)
@@ -39,7 +136,17 @@ for idx, shape in enumerate(shapes):
     ax = axes_flat[idx]
     for log_s, otel_s, lbl, col, ls, mk, lw in combos:
         y = [lookup.get((shape, log_s, otel_s, st), np.nan) for st in steps]
-        ax.plot(steps, y, color=col, linestyle=ls, marker=mk, linewidth=lw, markersize=4.5, alpha=0.9, label=lbl)
+        ax.plot(
+            steps,
+            y,
+            color=col,
+            linestyle=ls,
+            marker=mk,
+            linewidth=lw,
+            markersize=4.5,
+            alpha=0.9,
+            label=lbl,
+        )
     ax.set_xscale("log")
     ax.set_xticks(steps)
     ax.set_xticklabels([f"{s:,}" for s in steps], rotation=40, ha="right", fontsize=7.5)
@@ -52,8 +159,23 @@ for idx, shape in enumerate(shapes):
 legend_ax = axes_flat[11]
 legend_ax.axis("off")
 handles, labels = axes_flat[0].get_legend_handles_labels()
-legend_ax.legend(handles, labels, loc="center", frameon=True, facecolor="#F8FAFC", edgecolor="#CBD5E1", fontsize=9.2, title="9 Architectural Combinations", title_fontsize=9.5)
-fig.suptitle("P95 Latency Scaling (5 to 50,000 Agents) — 9 Architectures x 11 Traffic Shapes", fontsize=14, fontweight="bold", y=0.995)
+legend_ax.legend(
+    handles,
+    labels,
+    loc="center",
+    frameon=True,
+    facecolor="#F8FAFC",
+    edgecolor="#CBD5E1",
+    fontsize=9.2,
+    title="9 Architectural Combinations",
+    title_fontsize=9.5,
+)
+fig.suptitle(
+    "P95 Latency Scaling (5 to 50,000 Agents) — 9 Architectures x 11 Traffic Shapes",
+    fontsize=14,
+    fontweight="bold",
+    y=0.995,
+)
 fig.tight_layout(rect=[0, 0, 1, 0.98])
 out = "reports/charts/matrix_4x3_9arch_x_11traffic_p95.png"
 fig.savefig(out)

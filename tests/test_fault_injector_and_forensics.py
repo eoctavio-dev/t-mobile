@@ -50,6 +50,26 @@ class FaultEndpointTests(IsolatedAsyncioTestCase):
                 )
         self.assertEqual(response.status_code, 500)
 
+    async def test_legacy_fault_headers_respect_gate_and_cannot_combine(self) -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            request = {"agent_id": "agent-support-0001", "prompt": "invoice"}
+            headers = {"x-fault-mode": "stochastic_seed", "x-fault-rate": "1"}
+            with mock.patch.dict(os.environ, {"FAULT_INJECTION_ENABLED": "0"}):
+                response = await client.post(
+                    "/gateway/v1/invoke", json=request, headers=headers
+                )
+            self.assertEqual(response.status_code, 400)
+            with mock.patch.dict(os.environ, {"FAULT_INJECTION_ENABLED": "1"}):
+                response = await client.post(
+                    "/gateway/v1/invoke",
+                    json=request,
+                    headers={**headers, "x-lab-fault-type": "MCP_UPSTREAM_500"},
+                )
+            self.assertEqual(response.status_code, 400)
+
 
 class TestFaultInjectorAndForensics(unittest.TestCase):
     def test_deterministic_cutover_phases(self) -> None:

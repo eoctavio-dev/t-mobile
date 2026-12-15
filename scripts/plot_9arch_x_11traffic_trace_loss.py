@@ -1,4 +1,8 @@
-import json, subprocess, matplotlib
+import json
+import subprocess
+
+import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -21,10 +25,18 @@ ORDER BY traffic_shape, agents_count ASC
 
 print("[1/2] Consultando tasas de pérdida de trazabilidad en BigQuery (990 celdas)...")
 raw = subprocess.check_output(
-    ["bq", "query", "--project_id=t-mobile-geap-sbox", "--use_legacy_sql=false", "--format=json", "--max_rows=5000", QUERY],
-    text=True
+    [
+        "bq",
+        "query",
+        "--project_id=t-mobile-geap-sbox",
+        "--use_legacy_sql=false",
+        "--format=json",
+        "--max_rows=5000",
+        QUERY,
+    ],
+    text=True,
 )
-rows = json.loads(raw[raw.find("["):])
+rows = json.loads(raw[raw.find("[") :])
 
 shapes = sorted({r["traffic_shape"] for r in rows})
 steps = sorted({int(r["agents_count"]) for r in rows})
@@ -32,20 +44,106 @@ steps = sorted({int(r["agents_count"]) for r in rows})
 lookup = {}
 for r in rows:
     if r.get("trace_loss_pct") is not None:
-        key = (r["traffic_shape"], r["logging_strategy"], r["otel_strategy"], int(r["agents_count"]))
+        key = (
+            r["traffic_shape"],
+            r["logging_strategy"],
+            r["otel_strategy"],
+            int(r["agents_count"]),
+        )
         lookup[key] = float(r["trace_loss_pct"])
 
 # Ligeros offsets visuales para que las curvas superpuestas en 0% y 100% se distingan claramente
 combos = [
-    ("hybrid_log_views",    "w3c_full_otel", "Hybrid Log Views + W3C Full (Target)", "#E20074", "-",  "^", 2.5,  0.0),
-    ("centralized_sinks",   "w3c_full_otel", "Centralized Sinks + W3C Full",         "#2563EB", "-",  "o", 2.0,  1.2),
-    ("decentralized_sinks", "w3c_full_otel", "Decentralized Sinks + W3C Full",       "#D97706", "-",  "s", 2.0, -1.2),
-    ("hybrid_log_views",    "partial_otel",  "Hybrid Log Views + Partial OTel",      "#F472B6", "--", "^", 1.6,  0.0),
-    ("centralized_sinks",   "partial_otel",  "Centralized Sinks + Partial OTel",     "#60A5FA", "--", "o", 1.6,  1.5),
-    ("decentralized_sinks", "partial_otel",  "Decentralized Sinks + Partial OTel",   "#FBBF24", "--", "s", 1.6, -1.5),
-    ("hybrid_log_views",    "broken_otel",   "Hybrid Log Views + Broken OTel",       "#9D174D", ":",  "x", 1.5, -3.0),
-    ("centralized_sinks",   "broken_otel",   "Centralized Sinks + Broken OTel",      "#1E3A8A", ":",  "x", 1.5, -4.5),
-    ("decentralized_sinks", "broken_otel",   "Decentralized Sinks + Broken OTel",    "#78350F", ":",  "x", 1.5, -6.0),
+    (
+        "hybrid_log_views",
+        "w3c_full_otel",
+        "Hybrid Log Views + W3C Full (Target)",
+        "#E20074",
+        "-",
+        "^",
+        2.5,
+        0.0,
+    ),
+    (
+        "centralized_sinks",
+        "w3c_full_otel",
+        "Centralized Sinks + W3C Full",
+        "#2563EB",
+        "-",
+        "o",
+        2.0,
+        1.2,
+    ),
+    (
+        "decentralized_sinks",
+        "w3c_full_otel",
+        "Decentralized Sinks + W3C Full",
+        "#D97706",
+        "-",
+        "s",
+        2.0,
+        -1.2,
+    ),
+    (
+        "hybrid_log_views",
+        "partial_otel",
+        "Hybrid Log Views + Partial OTel",
+        "#F472B6",
+        "--",
+        "^",
+        1.6,
+        0.0,
+    ),
+    (
+        "centralized_sinks",
+        "partial_otel",
+        "Centralized Sinks + Partial OTel",
+        "#60A5FA",
+        "--",
+        "o",
+        1.6,
+        1.5,
+    ),
+    (
+        "decentralized_sinks",
+        "partial_otel",
+        "Decentralized Sinks + Partial OTel",
+        "#FBBF24",
+        "--",
+        "s",
+        1.6,
+        -1.5,
+    ),
+    (
+        "hybrid_log_views",
+        "broken_otel",
+        "Hybrid Log Views + Broken OTel",
+        "#9D174D",
+        ":",
+        "x",
+        1.5,
+        -3.0,
+    ),
+    (
+        "centralized_sinks",
+        "broken_otel",
+        "Centralized Sinks + Broken OTel",
+        "#1E3A8A",
+        ":",
+        "x",
+        1.5,
+        -4.5,
+    ),
+    (
+        "decentralized_sinks",
+        "broken_otel",
+        "Decentralized Sinks + Broken OTel",
+        "#78350F",
+        ":",
+        "x",
+        1.5,
+        -6.0,
+    ),
 ]
 
 print("[2/2] Generando matriz 4x3 de pérdida de trazabilidad...")
@@ -57,10 +155,21 @@ for idx, shape in enumerate(shapes):
     for log_s, otel_s, lbl, col, ls, mk, lw, offset in combos:
         y_vals = [
             (lookup[(shape, log_s, otel_s, st)] + offset)
-            if (shape, log_s, otel_s, st) in lookup else np.nan
+            if (shape, log_s, otel_s, st) in lookup
+            else np.nan
             for st in steps
         ]
-        ax.plot(steps, y_vals, color=col, linestyle=ls, marker=mk, linewidth=lw, markersize=4.5, alpha=0.9, label=lbl)
+        ax.plot(
+            steps,
+            y_vals,
+            color=col,
+            linestyle=ls,
+            marker=mk,
+            linewidth=lw,
+            markersize=4.5,
+            alpha=0.9,
+            label=lbl,
+        )
 
     ax.set_xscale("log")
     ax.set_xticks(steps)
@@ -77,7 +186,8 @@ legend_ax = axes_flat[11]
 legend_ax.axis("off")
 handles, labels = axes_flat[0].get_legend_handles_labels()
 legend_ax.legend(
-    handles, labels,
+    handles,
+    labels,
     loc="center",
     frameon=True,
     facecolor="#F8FAFC",
@@ -89,7 +199,9 @@ legend_ax.legend(
 
 fig.suptitle(
     "Traceability Loss Rate (5 to 50,000 Agents) — 9 Architectures x 11 Traffic Burst Shapes",
-    fontsize=14, fontweight="bold", y=0.995
+    fontsize=14,
+    fontweight="bold",
+    y=0.995,
 )
 fig.tight_layout(rect=[0, 0, 1, 0.98])
 out_path = "reports/charts/matrix_4x3_9arch_x_11traffic_trace_loss.png"

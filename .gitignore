@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .coverage
 .ruff_cache/
+v16/state/
 datasets/*.jsonl
 datasets/*.jsonl.gz
 datasets/logs/

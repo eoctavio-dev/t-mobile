@@ -42,7 +42,7 @@ LOGGING = ("centralized_sinks", "decentralized_sinks", "hybrid_log_views")
 OTEL = ("w3c_full_otel", "partial_otel", "broken_otel")
 TEAMS = ("payments", "network", "cyber", "support")
 RETRY_DELAYS = (0.25, 0.5, 1.0)
-RETRY_STATUSES = {429, 502, 503, 504}
+RETRY_STATUSES = {429, 500, 502, 503, 504}
 TOKEN_FIELDS = ("input_tokens", "output_tokens", "total_tokens")
 PROMPTING_VERSION = "v0.15.01"
 
@@ -96,7 +96,9 @@ class IdentityToken:
                 or (rejected is not None and rejected == self.token)
             ):
                 self.token = await asyncio.to_thread(
-                    e2e_probe._gcloud, "auth", "print-identity-token"
+                    e2e_probe._fetch_oidc_token,
+                    os.getenv("AGENT_URL", ""),
+                    force_refresh=True,
                 )
                 self.created = time.monotonic()
             return self.token

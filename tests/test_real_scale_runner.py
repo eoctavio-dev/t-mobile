@@ -55,6 +55,7 @@ class ScaleRunnerTests(unittest.IsolatedAsyncioTestCase):
             _, team = runner.identity(number - 1)
             trace = request.headers["traceparent"].split("-")[1]
             injected = request.headers["x-lab-fault-type"]
+            self.assertNotIn("x-fault-mode", request.headers)
             if injected == "ARMOR_FALSE_POSITIVE_403":
                 return httpx.Response(
                     403,

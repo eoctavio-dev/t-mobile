@@ -11,9 +11,17 @@ BQ_TABLE="${5-t-mobile-geap-sbox:telemetry_lab.real_scale_50k}"
 TRAFFIC_SHAPE="${6:-uniform_steady}"
 FAULT_MODE="${7:-none}"
 FAULT_RATE="${8:-0.0}"
-FAULT_TYPES="${9:-MCP_UPSTREAM_500,MCP_LATENCY_SPIKE}"
-FAULT_WINDOW="${10:-30:60}"
-BURST_SENSITIVITY="${11:-0.65}"
+if [[ "${9:-}" == *:* ]]; then
+  FAULT_TYPES="MCP_UPSTREAM_500,MCP_LATENCY_SPIKE"
+  FAULT_WINDOW="${9}"
+  RNG_SEED="${10:-$SEED}"
+  BURST_SENSITIVITY="0.65"
+else
+  FAULT_TYPES="${9:-MCP_UPSTREAM_500,MCP_LATENCY_SPIKE}"
+  FAULT_WINDOW="${10:-30:60}"
+  RNG_SEED="$SEED"
+  BURST_SENSITIVITY="${11:-0.65}"
+fi
 PYTHON="${PYTHON:-$ROOT/.venv/bin/python}"
 REPORTS_DIR="${REPORTS_DIR:-reports}"
 if [[ ! "$SEED" =~ ^[0-9]+$ ]]; then
@@ -34,7 +42,7 @@ stamp="$(date -u +%Y%m%dT%H%M%S%N)"
 output="datasets/real_scale_${SEED}_${stamp}.jsonl.gz"
 log="datasets/logs/campaign_${SEED}_${stamp}.log"
 status=0
-"$PYTHON" scripts/real_scale_runner.py --seed "$SEED" --agents "$AGENTS" \
+"$PYTHON" scripts/real_scale_runner.py --seed "$RNG_SEED" --agents "$AGENTS" \
   --concurrency "$CONCURRENCY" --rate-limit-rps "$RPS" --bq-table "$BQ_TABLE" \
   --traffic-shape "$TRAFFIC_SHAPE" --fault-mode "$FAULT_MODE" --fault-rate "$FAULT_RATE" \
   --fault-types "$FAULT_TYPES" --fault-window "$FAULT_WINDOW" \

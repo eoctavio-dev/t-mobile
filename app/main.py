@@ -21,6 +21,7 @@ from app import (
     benchmark_runner,
     bigquery_sink,
     dlp,
+    fault_injector,
     governance_views,
     mcp_tools,
     metrics,
@@ -154,11 +155,16 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
     if profile is None:
         raise HTTPException(status_code=404, detail="Agent not found")
     fault_type = http_request.headers.get("x-lab-fault-type", "NONE")
-    if fault_type != "NONE" and os.getenv("FAULT_INJECTION_ENABLED") != "1":
+    fault_mode = http_request.headers.get("x-fault-mode", "none")
+    if (fault_type != "NONE" or fault_mode != "none") and os.getenv(
+        "FAULT_INJECTION_ENABLED"
+    ) != "1":
         raise HTTPException(
             status_code=400,
             detail="Fault injection requires FAULT_INJECTION_ENABLED=1",
         )
+    if fault_type != "NONE" and fault_mode != "none":
+        raise HTTPException(status_code=400, detail="Choose one fault injection method")
     mode = http_request.headers.get("x-model-armor-mode", "enforce").strip().lower()
     if mode not in {"enforce", "audit_only"}:
         raise HTTPException(status_code=400, detail="Invalid X-Model-Armor-Mode")
@@ -211,6 +217,68 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
             http_request.headers.get("x-logging-strategy", "hybrid_log_views"),
         )
         span.set_attribute("armor.verdict", "ALLOWED")
+        f_mode = http_request.headers.get("x-fault-mode", "none")
+        f_rate = float(http_request.headers.get("x-fault-rate", "0.0") or 0.0)
+        f_win = http_request.headers.get("x-fault-window", "30:60")
+        f_seed = int(http_request.headers.get("x-fault-seed", "42") or 42)
+        f_idx = int(http_request.headers.get("x-request-index", "0") or 0)
+        f_mult = float(http_request.headers.get("x-rps-multiplier", "1.0") or 1.0)
+        f_prog = float(http_request.headers.get("x-progress-pct", "0.0") or 0.0)
+        injected = fault_injector.evaluate_layer_fault(
+            seed=f_seed,
+            request_index=f_idx,
+            fault_mode=f_mode,
+            fault_rate=f_rate,
+            rps_multiplier=f_mult,
+            fault_window=f_win,
+            progress_pct=f_prog,
+        )
+        fault_meta = {
+            "fault_mode": f_mode,
+            "fault_layer": injected.layer if injected else "none",
+            "fault_type": injected.fault_type if injected else "NONE",
+            "fault_phase": injected.fault_phase if injected else "STEADY",
+            "telemetry_dropped": bool(injected.dropped_telemetry)
+            if injected
+            else False,
+            "added_latency_ms": injected.added_latency_ms if injected else 0.0,
+        }
+        if injected:
+            span.set_attribute("fault.layer", injected.layer)
+            span.set_attribute("fault.type", injected.fault_type)
+            span.set_attribute("fault.phase", injected.fault_phase)
+            span.set_attribute("telemetry.dropped", injected.dropped_telemetry)
+            if injected.added_latency_ms > 0:
+                await asyncio.sleep(injected.added_latency_ms / 1000.0)
+            if injected.layer == "gateway_armor":
+                ctx_f = span.get_span_context()
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "team_id": profile.team_id,
+                        "trace_id": f"{ctx_f.trace_id:032x}",
+                        "span_id": f"{ctx_f.span_id:016x}",
+                        "mode": mode,
+                        "armor_verdict": "BLOCKED",
+                        "verdict": "BLOCKED",
+                        "rule_triggered": injected.fault_type,
+                        "stage": "gateway_armor_fault",
+                        "telemetry_debug": {**token_usage, **fault_meta},
+                    },
+                )
+            if injected.layer == "mcp_tools":
+                ctx_f = span.get_span_context()
+                return JSONResponse(
+                    status_code=500,
+                    content={
+                        "team_id": profile.team_id,
+                        "trace_id": f"{ctx_f.trace_id:032x}",
+                        "span_id": f"{ctx_f.span_id:016x}",
+                        "mode": mode,
+                        "error": injected.fault_type,
+                        "telemetry_debug": {**token_usage, **fault_meta},
+                    },
+                )
         started = time.perf_counter()
         input_rule = model_armor.inspect_input(request.prompt)
         input_verdict = model_armor.decision(
@@ -256,8 +324,11 @@ async def gateway_invoke(request: GatewayRequest, http_request: Request) -> Resp
         debug = body.get("telemetry_debug")
         if isinstance(debug, dict):
             debug.update(token_usage)
+            debug.update(fault_meta)
+            if injected and injected.dropped_telemetry:
+                debug["agent_trace_id"] = "0" * 32
         else:
-            body["telemetry_debug"] = token_usage.copy()
+            body["telemetry_debug"] = {**token_usage, **fault_meta}
         started = time.perf_counter()
         output_rule = model_armor.inspect_output(body)
         output_verdict = model_armor.decision(

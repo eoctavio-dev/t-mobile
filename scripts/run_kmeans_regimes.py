@@ -1,4 +1,8 @@
-import json, subprocess, matplotlib
+import json
+import subprocess
+
+import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -19,22 +23,33 @@ GROUP BY logging_strategy, otel_strategy, traffic_shape, agents_count
 
 print("[1/3] Consultando las 990 celdas en BigQuery...")
 raw = subprocess.check_output(
-    ["bq", "query", "--project_id=t-mobile-geap-sbox", "--use_legacy_sql=false", "--format=json", "--max_rows=5000", QUERY],
-    text=True
+    [
+        "bq",
+        "query",
+        "--project_id=t-mobile-geap-sbox",
+        "--use_legacy_sql=false",
+        "--format=json",
+        "--max_rows=5000",
+        QUERY,
+    ],
+    text=True,
 )
-rows = [r for r in json.loads(raw[raw.find("["):]) if r.get("p95_ms") is not None]
+rows = [r for r in json.loads(raw[raw.find("[") :]) if r.get("p95_ms") is not None]
 
 # Matriz de características: [log10_agents, p50, p95, p99, trace_loss]
-X_raw = np.array([
+X_raw = np.array(
     [
-        np.log10(float(r["agents_count"])),
-        float(r["p50_ms"]),
-        float(r["p95_ms"]),
-        float(r["p99_ms"]),
-        float(r["trace_loss_pct"]),
-    ]
-    for r in rows
-], dtype=float)
+        [
+            np.log10(float(r["agents_count"])),
+            float(r["p50_ms"]),
+            float(r["p95_ms"]),
+            float(r["p99_ms"]),
+            float(r["trace_loss_pct"]),
+        ]
+        for r in rows
+    ],
+    dtype=float,
+)
 
 # Estandarización Z-score
 mean = X_raw.mean(axis=0)
@@ -50,7 +65,12 @@ centroids = X[idx_init].copy()
 for _ in range(100):
     dists = np.linalg.norm(X[:, None, :] - centroids[None, :, :], axis=2)
     labels = np.argmin(dists, axis=1)
-    new_centroids = np.array([X[labels == c].mean(axis=0) if np.any(labels == c) else centroids[c] for c in range(k)])
+    new_centroids = np.array(
+        [
+            X[labels == c].mean(axis=0) if np.any(labels == c) else centroids[c]
+            for c in range(k)
+        ]
+    )
     if np.allclose(centroids, new_centroids):
         break
     centroids = new_centroids
@@ -86,15 +106,25 @@ print("-" * 92)
 for c in range(k):
     mask = labels == c
     sub = X_raw[mask]
-    w3c_share = 100.0 * sum(1 for i, r in enumerate(rows) if labels[i] == c and r["otel_strategy"] == "w3c_full_otel") / max(1, mask.sum())
-    print(f"Cluster {c} | {cluster_names[c]:<46} | n={mask.sum():>3} | P50={np.median(sub[:,1]):>7.1f}ms | P95={np.median(sub[:,2]):>7.1f}ms | Loss={np.mean(sub[:,4]):>5.1f}% | W3C={w3c_share:>5.1f}%")
+    w3c_share = (
+        100.0
+        * sum(
+            1
+            for i, r in enumerate(rows)
+            if labels[i] == c and r["otel_strategy"] == "w3c_full_otel"
+        )
+        / max(1, mask.sum())
+    )
+    print(
+        f"Cluster {c} | {cluster_names[c]:<46} | n={mask.sum():>3} | P50={np.median(sub[:, 1]):>7.1f}ms | P95={np.median(sub[:, 2]):>7.1f}ms | Loss={np.mean(sub[:, 4]):>5.1f}% | W3C={w3c_share:>5.1f}%"
+    )
 print("-" * 92)
 
 # Visualización 2 paneles: (A) P95 vs Trace Loss y (B) Escala vs P95
 print("[3/3] Generando gráfica de clústeres PNG...")
 palette = {
-    c_opt:   ("#E20074", "^"),
-    rem[0]:  ("#2563EB", "o"),
+    c_opt: ("#E20074", "^"),
+    rem[0]: ("#2563EB", "o"),
     c_spike: ("#F59E0B", "D"),
     c_blind: ("#64748B", "x"),
 }
@@ -104,8 +134,24 @@ fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=180)
 for c in [c_opt, rem[0], c_spike, c_blind]:
     mask = labels == c
     col, mk = palette[c]
-    ax1.scatter(X_raw[mask, 2], X_raw[mask, 4], c=col, marker=mk, s=42, alpha=0.82, label=f"{cluster_names[c]} (n={mask.sum()})")
-    ax2.scatter(10 ** X_raw[mask, 0], X_raw[mask, 2], c=col, marker=mk, s=42, alpha=0.82, label=cluster_names[c])
+    ax1.scatter(
+        X_raw[mask, 2],
+        X_raw[mask, 4],
+        c=col,
+        marker=mk,
+        s=42,
+        alpha=0.82,
+        label=f"{cluster_names[c]} (n={mask.sum()})",
+    )
+    ax2.scatter(
+        10 ** X_raw[mask, 0],
+        X_raw[mask, 2],
+        c=col,
+        marker=mk,
+        s=42,
+        alpha=0.82,
+        label=cluster_names[c],
+    )
 
 ax1.set_xlabel("Tail Latency P95 (ms)", fontweight="bold")
 ax1.set_ylabel("Traceability Loss (% Orphaned Spans)", fontweight="bold")
@@ -123,7 +169,12 @@ ax2.spines["top"].set_visible(False)
 ax2.spines["right"].set_visible(False)
 ax2.legend(fontsize=8.5, loc="upper right", frameon=True, facecolor="#F8FAFC")
 
-fig.suptitle("K-Means Operational Regime Clustering (990 Experimental Cells)", fontsize=13.5, fontweight="bold", y=0.99)
+fig.suptitle(
+    "K-Means Operational Regime Clustering (990 Experimental Cells)",
+    fontsize=13.5,
+    fontweight="bold",
+    y=0.99,
+)
 fig.tight_layout(rect=[0, 0, 1, 0.96])
 out_path = "reports/charts/kmeans_regimes_clusters.png"
 fig.savefig(out_path)
