@@ -870,3 +870,32 @@ Con el entorno virtual activado:
 make install
 make test
 ```
+
+### Integridad experimental V16
+
+`v16.integrity.artifacts.validate_artifacts(dataset, report)` valida un JSONL
+o JSONL gzip contra el campo `requests` de su resumen y devuelve los SHA-256
+de ambos archivos sin modificarlos. Un conteo incorrecto o JSON inválido
+produce un error. El hash del dataset corresponde a los bytes almacenados,
+incluida la compresión. Esto no verifica por sí solo el origen ni la entrega
+de los datos.
+
+`v16.integrity.ledger.ExperimentLedger` guarda experimentos y checkpoints en
+SQLite, con un espejo JSONL append-only. Una ejecución solo pasa a `COMPLETED`
+tras validar los dos artefactos. El índice histórico solo lee los resúmenes y
+los marca `HISTORICAL_UNVERIFIED`: no presupone que existan sus datasets ni que
+se conozcan sus versiones o fechas.
+
+```bash
+python -m pytest -v v16/tests/
+python -m v16.integrity.backfill_ledger reports/summary_idSeed_*.json
+```
+
+`v16.integrity.pubsub_durable.DurableInbox` persiste cada mensaje antes del
+ack y permite recuperar trabajo tras el vencimiento de su lease. Es una API
+independiente: no modifica ni sustituye el worker existente. Los handlers
+deben ser idempotentes: una caída o un lease vencido puede causar reejecución.
+La base debe residir en almacenamiento persistente; su pérdida o corrupción no
+está cubierta por Pub/Sub después del ack. El espejo JSONL registra cambios del
+ledger, no respalda los mensajes del inbox. La recuperación de eventos del
+espejo requiere conservar SQLite y se ejecuta al abrir el ledger.
