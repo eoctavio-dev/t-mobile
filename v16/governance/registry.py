@@ -411,6 +411,7 @@ def verify_traceability_chain(
     if (
         evidence.get("evidence_ref") != link.evidence_ref
         or evidence.get("statistical_analysis_ref") != link.statistical_analysis_ref
+        or evidence.get("statistical_analysis_sha256") != analysis_hash
         or evidence.get("decision_id") != decision_id
     ):
         raise ValueError("Evidence does not match the analysis and decision")
