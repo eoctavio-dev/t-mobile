@@ -63,6 +63,15 @@ class RegistryEntry:
     fmea: FMEA | None = None
 
 
+@dataclass(frozen=True)
+class ChainArtifacts:
+    ledger_database: Path
+    dataset: Path
+    analysis_artifact: Path
+    evidence_artifact: Path
+    peer_review_artifact: Path
+
+
 def _text(value: object, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-empty string")
@@ -441,4 +450,47 @@ def verify_traceability_chain(
             "scientific_correctness",
         ],
         "limitation": "Sources, scientific correctness and reviewer authority require independent verification.",
+    }
+
+
+def verify_adr_traceability(
+    registry: Registry,
+    decision_id: str,
+    *,
+    adr_revision: int,
+    artifacts: Sequence[ChainArtifacts],
+) -> dict[str, Any]:
+    """Verify every declared chain after all selected requirements are linked."""
+    record = registry.store.get("adr", decision_id, revision=adr_revision)
+    payload = record["payload"]
+    if payload["unlinked_requirements_for_selected_architecture"]:
+        raise ValueError("ADR has requirements without a selected-architecture link")
+    links = payload["traceability"]
+    if not isinstance(artifacts, Sequence) or isinstance(artifacts, (str, bytes)):
+        raise TypeError("artifacts must be a sequence")
+    if not links or len(artifacts) != len(links):
+        raise ValueError("Every declared traceability link needs its artifacts")
+    verified = []
+    for index, item in enumerate(artifacts):
+        if not isinstance(item, ChainArtifacts):
+            raise TypeError("Each artifact set must be a ChainArtifacts value")
+        verified.append(
+            verify_traceability_chain(
+                registry,
+                decision_id,
+                adr_revision=adr_revision,
+                trace_index=index,
+                ledger_database=item.ledger_database,
+                dataset=item.dataset,
+                analysis_artifact=item.analysis_artifact,
+                evidence_artifact=item.evidence_artifact,
+                peer_review_artifact=item.peer_review_artifact,
+            )
+        )
+    return {
+        "decision_id": decision_id,
+        "adr_revision": adr_revision,
+        "verified_links": verified,
+        "assurance": "ALL_DECLARED_LINKS_CONTENT_MATCHED_NOT_AUTHENTICATED",
+        "limitation": "Source authenticity, requirement backing evidence, reviewer authority and scientific correctness require independent verification.",
     }

@@ -8,12 +8,14 @@ from pathlib import Path
 from v16.governance.adr_manager import ADRManager, TraceabilityLink
 from v16.governance.registry import (
     FMEA,
+    ChainArtifacts,
     EvidenceReference,
     Registry,
     RegistryEntry,
     RegistryReference,
     render_json,
     render_markdown,
+    verify_adr_traceability,
     verify_registry_evidence,
     verify_traceability_chain,
 )
@@ -256,6 +258,28 @@ class GovernanceRegistryTests(unittest.TestCase):
             verified["assurance"],
             "STRUCTURAL_LINKS_AND_CONTENT_HASHES_MATCHED_NOT_AUTHENTICATED",
         )
+        artifacts = ChainArtifacts(ledger_db, dataset, analysis, evidence, review)
+        with self.assertRaisesRegex(ValueError, "requirements without"):
+            verify_adr_traceability(
+                self.registry,
+                "synthetic_test-adr",
+                adr_revision=1,
+                artifacts=[artifacts],
+            )
+        manager.save(
+            {**synthetic_adr(), "requirements": ["req-1"]}, [link], expected_revision=1
+        )
+        complete = verify_adr_traceability(
+            self.registry, "synthetic_test-adr", adr_revision=2, artifacts=[artifacts]
+        )
+        self.assertEqual(
+            complete["assurance"],
+            "ALL_DECLARED_LINKS_CONTENT_MATCHED_NOT_AUTHENTICATED",
+        )
+        with self.assertRaisesRegex(ValueError, "Every declared"):
+            verify_adr_traceability(
+                self.registry, "synthetic_test-adr", adr_revision=2, artifacts=[]
+            )
         review_original = review.read_bytes()
         review.write_text('{"synthetic_test":"changed"}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "SHA-256"):
@@ -272,11 +296,11 @@ class GovernanceRegistryTests(unittest.TestCase):
         manager.save(
             synthetic_adr(),
             [replace(link, statistical_analysis_sha256=bad_sha)],
-            expected_revision=1,
+            expected_revision=2,
         )
         with self.assertRaisesRegex(ValueError, "does not match experiment"):
             verify_traceability_chain(
                 self.registry,
                 "synthetic_test-adr",
-                **{**args, "adr_revision": 2, "analysis_artifact": bad_analysis},
+                **{**args, "adr_revision": 3, "analysis_artifact": bad_analysis},
             )

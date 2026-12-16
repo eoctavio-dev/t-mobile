@@ -1209,5 +1209,8 @@ Los documentos contienen respectivamente:
   `review_status=REVIEWED`, `reviewer`.
 
 El resultado identifica otros vínculos no verificados y requisitos sin enlace.
+`verify_adr_traceability` exige que todos los requisitos seleccionados estén
+enlazados y verifica todos los vínculos declarados con sus respectivos
+artefactos; no omite los vínculos de alternativas.
 Comprueba estructura y contenido, no autentica fuentes ni revisores, ni valida
 la corrección científica o la evidencia que respalda el requisito.
