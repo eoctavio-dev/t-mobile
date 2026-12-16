@@ -1,7 +1,6 @@
 """Versioned ADRs with explicitly declared evidence relationships."""
 
 import hashlib
-import json
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
@@ -10,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from v16.governance._render import json_document, json_fence
 from v16.governance._store import DEFAULT_DATABASE, GovernanceStore
 
 ADR_FIELDS = (
@@ -62,6 +62,10 @@ class TraceabilityLink:
     evidence_ref: str
     decision_id: str
     peer_review_ref: str | None
+    requirement_revision: int | None = None
+    statistical_analysis_sha256: str | None = None
+    evidence_sha256: str | None = None
+    peer_review_sha256: str | None = None
 
 
 def _text(value: object, field: str) -> str:
@@ -127,6 +131,24 @@ def _validate(
             raise ValueError("dataset_sha256 must be a lowercase SHA-256 digest")
         if link.peer_review_ref is not None:
             _text(link.peer_review_ref, "peer_review_ref")
+        if link.requirement_revision is not None and (
+            isinstance(link.requirement_revision, bool)
+            or not isinstance(link.requirement_revision, int)
+            or link.requirement_revision < 1
+        ):
+            raise ValueError("requirement_revision must be a positive integer")
+        for field in (
+            "statistical_analysis_sha256",
+            "evidence_sha256",
+            "peer_review_sha256",
+        ):
+            digest = getattr(link, field)
+            if digest is not None and (
+                not isinstance(digest, str) or not SHA256.fullmatch(digest)
+            ):
+                raise ValueError(f"{field} must be a lowercase SHA-256 digest")
+        if link.peer_review_sha256 is not None and link.peer_review_ref is None:
+            raise ValueError("peer_review_sha256 requires a peer_review_ref")
         if (
             link.requirement_id not in requirements
             or link.architecture_id not in alternatives
@@ -142,6 +164,10 @@ def _validate(
             link.statistical_analysis_ref,
             link.evidence_ref,
             link.peer_review_ref,
+            link.requirement_revision,
+            link.statistical_analysis_sha256,
+            link.evidence_sha256,
+            link.peer_review_sha256,
         )
         if identity in seen:
             raise ValueError("Duplicate traceability link")
@@ -238,7 +264,7 @@ def verify_experiment_link(
 def render_json(record: Mapping[str, Any]) -> str:
     if record.get("kind") != "adr":
         raise ValueError("Expected an ADR revision")
-    return json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    return json_document(record)
 
 
 def render_markdown(record: Mapping[str, Any]) -> str:
@@ -253,23 +279,11 @@ def render_markdown(record: Mapping[str, Any]) -> str:
     payload = record["payload"]
     sections = ["# Architecture Decision Record", f"Revision: {record['revision']}"]
     for field in ADR_FIELDS:
-        value = json.dumps(
-            payload["adr"][field], ensure_ascii=False, indent=2, allow_nan=False
-        )
-        fence = "`" * max(
-            3, max((len(run) for run in re.findall(r"`+", value)), default=0) + 1
-        )
-        sections.extend((f"## {field}", f"{fence}json\n{value}\n{fence}"))
-    trace = json.dumps(
-        payload["traceability"], ensure_ascii=False, indent=2, allow_nan=False
-    )
-    fence = "`" * max(
-        3, max((len(run) for run in re.findall(r"`+", trace)), default=0) + 1
-    )
+        sections.extend((f"## {field}", json_fence(payload["adr"][field])))
     sections.extend(
         (
             "## traceability",
-            f"{fence}json\n{trace}\n{fence}",
+            json_fence(payload["traceability"]),
             "References are declared and are not independently verified.",
         )
     )
