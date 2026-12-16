@@ -298,6 +298,7 @@ def verify_registry_evidence(
     path: Path,
 ) -> dict[str, Any]:
     """Verify one registered evidence artifact's bytes, not its authenticity."""
+    revision = _revision(revision, "revision")
     record = registry.get(entry_id, revision=revision)
     references = record["payload"]["entry"]["evidence"]
     matches = [item for item in references if item["ref"] == ref]
