@@ -1164,7 +1164,7 @@ Los borradores pueden tener requisitos sin vínculo; quedan identificados en
 
 Para registrar `APPROVED` se requiere `review_status=REVIEWED`, cobertura de
 todos los requisitos de la arquitectura seleccionada, referencias de revisión
-y justificación de las alternativas rechazadas. Estos controles comprueban la
+y registro de todas las alternativas rechazadas. Estos controles comprueban la
 estructura de lo **declarado**, no autentican personas ni constituyen una
 aprobación real. Los demás estados admitidos están definidos en
 `REVIEW_STATUSES` y `APPROVAL_STATUSES`.
