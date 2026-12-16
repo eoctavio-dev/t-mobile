@@ -205,6 +205,7 @@ class GovernanceRegistryTests(unittest.TestCase):
             {
                 "evidence_ref": "evidence-1",
                 "statistical_analysis_ref": "analysis-1",
+                "statistical_analysis_sha256": analysis_sha,
                 "decision_id": "synthetic_test-adr",
             },
         )
