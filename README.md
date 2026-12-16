@@ -1021,3 +1021,34 @@ Las métricas se solicitan explícitamente; si alguna
 observación es `null`, informa la falta y no calcula una diferencia completa.
 El resultado es descriptivo: no controla automáticamente semillas, entorno o
 momento, y no demuestra significancia estadística ni causalidad.
+
+### Escalabilidad y saturación V16.6
+
+`v16.scalability.saturation.analyze_scale` recibe una serie de
+`ScaleObservation` con `run_id` único y contexto común declarado
+(`architecture_id`, `traffic_shape`, `fault_mode`). Distingue agentes
+simulados, concurrencia configurada, peticiones concurrentes observadas,
+instancias de contenedor y agentes reales; no infiere los tres últimos a partir
+de `agents_count`. El throughput es `accepted / duration_s`, usando la duración
+total medida de la corrida. Sin duración o aceptados, permanece `null`.
+
+El resumen incluye latencias P50/P95/P99, CPU y memoria como fracciones de 0 a
+1, ocupación de cola como `queue_depth / queue_capacity`, correlación y
+recuperación solo cuando se aportan. Las medias de percentiles por corrida
+**no** son percentiles combinados. Las réplicas con una medición faltante no
+producen una media completa.
+
+La eficiencia `T(N)/(N*T(1))` y los ajustes Amdahl y USL requieren una
+medición positiva de throughput con un agente simulado; no extrapolan una
+línea base inexistente. Los modelos necesitan al menos tres niveles para
+Amdahl y cuatro para USL. El pico USL es **modelado**, no capacidad sostenible
+medida. La capacidad sostenible observada solo se informa para corridas que el
+productor etiquete explícitamente como sostenibles con criterios verificados.
+El codo es una heurística opcional basada en el umbral de pendiente que provee
+el usuario, no una prueba estadística.
+
+Un contexto `UNKNOWN` o `UNOBSERVED` conserva las observaciones individuales,
+pero bloquea agregados de réplicas, comparaciones entre escalas y modelos.
+Los resúmenes históricos sin `fault_mode` no deben etiquetarse como `none` sin
+evidencia adicional. Incluso con contexto completo, el módulo no comprueba
+automáticamente todas las condiciones experimentales ni demuestra causalidad.
