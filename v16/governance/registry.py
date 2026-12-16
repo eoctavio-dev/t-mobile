@@ -364,6 +364,7 @@ def verify_traceability_chain(
         or trace_index < 0
     ):
         raise ValueError("trace_index must be a non-negative integer")
+    adr_revision = _revision(adr_revision, "adr_revision")
     record = registry.store.get("adr", decision_id, revision=adr_revision)
     payload = record["payload"]
     links = payload["traceability"]
