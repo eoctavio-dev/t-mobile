@@ -1180,3 +1180,37 @@ un experimento completado y su arquitectura con el hash de un dataset local.
 No verifica la autenticidad del requisito, análisis, evidencia o revisión;
 esas referencias deben comprobarse por separado. `verify_local_artifact` verifica
 bytes, no el origen ni el significado de un archivo.
+
+### Registro de requisitos y riesgos V16.13
+
+`v16.governance.registry.Registry` comparte la base versionada de V16.11.
+Registra requisitos técnicos, SLO, restricciones IAM, supuestos, riesgos,
+criterios de aceptación y preguntas de discovery con estado `CONFIRMED`,
+`PROPOSED` o `PENDING_VALIDATION`. Las referencias entre entradas fijan un ID
+y una revisión existentes; no se modifican revisiones anteriores.
+
+Una entrada `CONFIRMED` exige referencias de evidencia con SHA-256 declarado.
+Un SLO confirmado debe incluir `metric`, `operator` (`LT`, `LTE`, `GT` o
+`GTE`), `threshold`, `unit` y `window`. Un riesgo confirmado necesita
+`FMEA` con severidad, ocurrencia y detección dentro de la escala explícitamente
+declarada; su RPN es el producto de las tres. Las entradas pendientes pueden
+conservar datos faltantes, identificados en `missing_fields`, sin inventar
+valores. `render_json` y `render_markdown` permiten exportar revisiones.
+
+`verify_registry_evidence` compara los bytes locales con un hash registrado.
+Para verificar **un vínculo** completo, `verify_traceability_chain` requiere
+la revisión fijada del requisito, el ledger, el dataset y documentos JSON de
+análisis, evidencia y revisión con sus hashes fijados en `TraceabilityLink`.
+Los documentos contienen respectivamente:
+
+- Análisis: `analysis_ref`, `experiment_id`, `dataset_sha256`.
+- Evidencia: `evidence_ref`, `statistical_analysis_ref`, `decision_id`.
+- Revisión: `peer_review_ref`, `decision_id`, `evidence_ref`,
+  `review_status=REVIEWED`, `reviewer`.
+
+El resultado identifica otros vínculos no verificados y requisitos sin enlace.
+`verify_adr_traceability` exige que todos los requisitos seleccionados estén
+enlazados y verifica todos los vínculos declarados con sus respectivos
+artefactos; no omite los vínculos de alternativas.
+Comprueba estructura y contenido, no autentica fuentes ni revisores, ni valida
+la corrección científica o la evidencia que respalda el requisito.
