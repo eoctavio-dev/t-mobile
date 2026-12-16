@@ -1152,3 +1152,31 @@ explícitos; la mera transición a la fase de recuperación no demuestra que el
 servicio se recuperó. `summarize_recoveries` calcula MTTR solo sobre incidentes
 con recuperación observada y cuenta por separado los no observados; sus
 criterios, intervalos y fuentes deben verificarse externamente.
+
+### ADR y trazabilidad V16.11
+
+`v16.governance.adr_manager.ADRManager` guarda revisiones inmutables de cada
+ADR en `v16/state/governance.sqlite3`. Exige los 19 campos de `ADR_FIELDS` y
+relaciona requisito, arquitectura, experimento, SHA-256 del dataset, análisis,
+evidencia, decisión y referencia de revisión mediante `TraceabilityLink`.
+Los borradores pueden tener requisitos sin vínculo; quedan identificados en
+`unlinked_requirements_for_selected_architecture`.
+
+Para registrar `APPROVED` se requiere `review_status=REVIEWED`, cobertura de
+todos los requisitos de la arquitectura seleccionada, referencias de revisión
+y justificación de las alternativas rechazadas. Estos controles comprueban la
+estructura de lo **declarado**, no autentican personas ni constituyen una
+aprobación real. Los demás estados admitidos están definidos en
+`REVIEW_STATUSES` y `APPROVAL_STATUSES`.
+
+`save(..., expected_revision=N)` bloquea actualizaciones obsoletas; `get` y
+`history` verifican la cadena de hashes antes de devolver revisiones. Esa
+cadena no es una firma ni resiste por sí sola la reescritura completa de la
+base. `render_json` y `render_markdown` devuelven el contenido para exportar
+explícitamente bajo `reports/v16/`.
+
+`verify_experiment_link` consulta el ledger en modo de solo lectura y compara
+un experimento completado y su arquitectura con el hash de un dataset local.
+No verifica la autenticidad del requisito, análisis, evidencia o revisión;
+esas referencias deben comprobarse por separado. `verify_local_artifact` verifica
+bytes, no el origen ni el significado de un archivo.
