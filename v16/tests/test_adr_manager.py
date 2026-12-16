@@ -191,3 +191,20 @@ class ADRManagerTests(unittest.TestCase):
         self.assertEqual(results.count("saved"), 1)
         self.assertTrue(any("Stale revision" in item for item in results))
         self.assertEqual(len(self.manager.history("synthetic_test-adr")), 1)
+
+    def test_traceability_rejects_malformed_or_conflicting_links(self) -> None:
+        adr = synthetic_adr()
+        valid = link("req-1", "evidence-1", self.digest)
+        for invalid, message in (
+            (replace(valid, dataset_sha256="ABC"), "SHA-256"),
+            (replace(valid, requirement_id="unknown"), "does not match"),
+            (replace(valid, decision_id="other"), "does not match"),
+            (replace(valid, evidence_ref="unknown"), "does not match"),
+        ):
+            with (
+                self.subTest(message=message),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                self.manager.save(adr, [invalid], expected_revision=0)
+        with self.assertRaisesRegex(ValueError, "Duplicate traceability"):
+            self.manager.save(adr, [valid, valid], expected_revision=0)
