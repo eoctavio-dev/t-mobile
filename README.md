@@ -1129,3 +1129,26 @@ el tiempo ideal según el DAG y las duraciones aportadas; no es una ganancia
 medida ni necesariamente alcanzable. La lista de etapas críticas por duración
 no atribuye causas. Dependencias, contexto y evidencia deben verificarse
 externamente.
+
+### Resiliencia V16.10
+
+`v16.chaos.scenarios` cataloga los doce escenarios autorizados y ofrece
+validación y análisis de evidencias **sin ejecutar, programar ni desplegar
+fallos**. Tanto el plan como el análisis y el resumen requieren que la
+variable de proceso `ENVIRONMENT` y el proyecto declarado sean exactamente
+`t-mobile-geap-sbox`. Esta comprobación no verifica por sí sola el proyecto de
+ningún recurso ni sustituye IAM o autorización para intervenciones reales.
+
+`analyze_impact` exige IDs de ejecución e incidente y ventanas cronológicas
+`baseline` y `fault`, con `recovery` opcional y referencias a sus fuentes.
+Calcula cambios de aceptación y P95 solo con datos presentes. La aceptación
+no es uptime y una diferencia no demuestra causalidad. Para spans y logs
+puede recibir informes de V16.4 vinculados a cada ventana; rechaza conteos
+inconsistentes y mantiene `null` si el inventario no está completo o la
+ventana no ha cerrado. Las ausencias reconciliadas no prueban pérdida física.
+
+Una recuperación requiere `RecoveryEvidence` con tiempo, criterio y fuente
+explícitos; la mera transición a la fase de recuperación no demuestra que el
+servicio se recuperó. `summarize_recoveries` calcula MTTR solo sobre incidentes
+con recuperación observada y cuenta por separado los no observados; sus
+criterios, intervalos y fuentes deben verificarse externamente.
