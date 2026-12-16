@@ -1052,3 +1052,25 @@ pero bloquea agregados de réplicas, comparaciones entre escalas y modelos.
 Los resúmenes históricos sin `fault_mode` no deben etiquetarse como `none` sin
 evidencia adicional. Incluso con contexto completo, el módulo no comprueba
 automáticamente todas las condiciones experimentales ni demuestra causalidad.
+
+### Sensibilidad e incertidumbre V16.7
+
+`v16.sensitivity.analyzer` implementa diferencias locales OAT, Monte Carlo y
+estimadores Saltelli/Jansen de Sobol para los doce parámetros de `PARAMETERS`.
+El llamador proporciona un modelo determinista vectorizado: recibe una matriz
+NumPy con columnas en ese orden y devuelve un valor finito por fila. Debe
+proporcionar límites para **todos** los parámetros y, para OAT, un baseline y
+un `step_fraction`; no se rellenan observaciones ni parámetros desconocidos.
+
+Los parámetros enteros se muestrean como uniformes discretos inclusivos; los
+demás, como uniformes continuos independientes o valores fijos. El llamador
+debe verificar unidades y que todas las combinaciones de los límites sean
+factibles. Estas hipótesis no representan automáticamente distribuciones reales
+ni dependencias entre parámetros. El resultado registra semilla, algoritmo y
+versión de NumPy. El intervalo percentil del resultado Monte Carlo describe la
+distribución simulada, no es un intervalo de confianza para la media.
+
+Los índices Sobol no se recortan a `[0,1]`: por error de muestreo pueden
+salirse de ese intervalo. Se recomienda comprobar convergencia con más muestras
+y semillas; un modelo de varianza cero no permite calcularlos. Los resultados
+son análisis del modelo proporcionado, no mediciones reales de infraestructura.
