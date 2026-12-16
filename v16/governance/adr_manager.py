@@ -156,9 +156,12 @@ def _validate(
         )
     ]
     if normalized["approval_status"] == "APPROVED":
-        if normalized["review_status"] != "REVIEWED" or missing:
+        if normalized["review_status"] != "REVIEWED":
+            raise ValueError("Approved ADR requires review_status REVIEWED")
+        if missing:
             raise ValueError(
-                "Approved ADR requires reviewed evidence for every requirement"
+                "Approved ADR requires reviewed evidence for every requirement; "
+                f"unlinked: {missing}"
             )
         if set(rejected) != set(alternatives) - {selected}:
             raise ValueError("Approved ADR must account for every rejected alternative")
