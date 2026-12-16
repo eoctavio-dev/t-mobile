@@ -251,25 +251,22 @@ def render_markdown(record: Mapping[str, Any]) -> str:
     ):
         raise ValueError("ADR revision must be a positive integer")
     payload = record["payload"]
+    def fenced(value: object) -> str:
+        text = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)
+        fence = "`" * max(
+            3, max((len(run) for run in re.findall(r"`+", text)), default=0) + 1
+        )
+        return f"{fence}json\n{text}\n{fence}"
+
     sections = ["# Architecture Decision Record", f"Revision: {record['revision']}"]
     for field in ADR_FIELDS:
-        value = json.dumps(
-            payload["adr"][field], ensure_ascii=False, indent=2, allow_nan=False
-        )
-        fence = "`" * max(
-            3, max((len(run) for run in re.findall(r"`+", value)), default=0) + 1
-        )
-        sections.extend((f"## {field}", f"{fence}json\n{value}\n{fence}"))
-    trace = json.dumps(
-        payload["traceability"], ensure_ascii=False, indent=2, allow_nan=False
-    )
-    fence = "`" * max(
-        3, max((len(run) for run in re.findall(r"`+", trace)), default=0) + 1
-    )
+        sections.extend((f"## {field}", fenced(payload["adr"][field])))
     sections.extend(
         (
             "## traceability",
-            f"{fence}json\n{trace}\n{fence}",
+            fenced(payload["traceability"]),
+            "## unlinked_requirements_for_selected_architecture",
+            fenced(payload["unlinked_requirements_for_selected_architecture"]),
             "References are declared and are not independently verified.",
         )
     )
