@@ -1005,3 +1005,150 @@ con `pair_id`, `matched_conditions`, `observed_at`, `baseline_latency_ms` e
 cuando falta evidencia. Los resets de contador entre snapshots que no causan
 una disminución observable no pueden detectarse. Las condiciones pareadas y
 los tiempos de recuperación son declaraciones del productor, no garantías.
+
+### Comparación de arquitecturas V16.5
+
+`v16.architectures.catalog` define las topologías de telemetría y modelos de
+runtime solicitados como descriptores. Su presencia en el catálogo **no**
+significa que estén implementados o desplegados.
+
+`v16.architectures.comparator.compare_architectures` compara observaciones
+reales de dos arquitecturas solo si coinciden `agents_count`, `concurrency`,
+`target_rps`, `traffic_shape` y `fault_mode` en todas las corridas. Rechaza
+campos ausentes, controles numéricos inválidos, texto vacío, IDs duplicados y
+controles de texto declarados desconocidos, además de mezclas de arquitecturas.
+Las métricas se solicitan explícitamente; si alguna
+observación es `null`, informa la falta y no calcula una diferencia completa.
+El resultado es descriptivo: no controla automáticamente semillas, entorno o
+momento, y no demuestra significancia estadística ni causalidad.
+
+### Escalabilidad y saturación V16.6
+
+`v16.scalability.saturation.analyze_scale` recibe una serie de
+`ScaleObservation` con `run_id` único y contexto común declarado
+(`architecture_id`, `traffic_shape`, `fault_mode`). Distingue agentes
+simulados, concurrencia configurada, peticiones concurrentes observadas,
+instancias de contenedor y agentes reales; no infiere los tres últimos a partir
+de `agents_count`. El throughput es `accepted / duration_s`, usando la duración
+total medida de la corrida. Sin duración o aceptados, permanece `null`.
+
+El resumen incluye latencias P50/P95/P99, CPU y memoria como fracciones de 0 a
+1, ocupación de cola como `queue_depth / queue_capacity`, correlación y
+recuperación solo cuando se aportan. Las medias de percentiles por corrida
+**no** son percentiles combinados. Las réplicas con una medición faltante no
+producen una media completa.
+
+La eficiencia `T(N)/(N*T(1))` y los ajustes Amdahl y USL requieren una
+medición positiva de throughput con un agente simulado; no extrapolan una
+línea base inexistente. Los modelos necesitan al menos tres niveles para
+Amdahl y cuatro para USL. El pico USL es **modelado**, no capacidad sostenible
+medida. La capacidad sostenible observada solo se informa para corridas que el
+productor etiquete explícitamente como sostenibles con criterios verificados.
+El codo es una heurística opcional basada en el umbral de pendiente que provee
+el usuario, no una prueba estadística.
+
+Un contexto `UNKNOWN` o `UNOBSERVED` conserva las observaciones individuales,
+pero bloquea agregados de réplicas, comparaciones entre escalas y modelos.
+Los resúmenes históricos sin `fault_mode` no deben etiquetarse como `none` sin
+evidencia adicional. Incluso con contexto completo, el módulo no comprueba
+automáticamente todas las condiciones experimentales ni demuestra causalidad.
+
+### Sensibilidad e incertidumbre V16.7
+
+`v16.sensitivity.analyzer` implementa diferencias locales OAT, Monte Carlo y
+estimadores Saltelli/Jansen de Sobol para los doce parámetros de `PARAMETERS`.
+El llamador proporciona un modelo determinista vectorizado: recibe una matriz
+NumPy con columnas en ese orden y devuelve un valor finito por fila. Debe
+proporcionar límites para **todos** los parámetros y, para OAT, un baseline y
+un `step_fraction`; no se rellenan observaciones ni parámetros desconocidos.
+
+Los parámetros enteros se muestrean como uniformes discretos inclusivos; los
+demás, como uniformes continuos independientes o valores fijos. El llamador
+debe verificar unidades y que todas las combinaciones de los límites sean
+factibles. Estas hipótesis no representan automáticamente distribuciones reales
+ni dependencias entre parámetros. El resultado registra semilla, algoritmo y
+versión de NumPy. El intervalo percentil del resultado Monte Carlo describe la
+distribución simulada, no es un intervalo de confianza para la media.
+
+Los índices Sobol no se recortan a `[0,1]`: por error de muestreo pueden
+salirse de ese intervalo. Se recomienda comprobar convergencia con más muestras
+y semillas; un modelo de varianza cero no permite calcularlos. Los resultados
+son análisis del modelo proporcionado, no mediciones reales de infraestructura.
+
+### Optimización multiobjetivo V16.8
+
+`v16.optimization.pareto` compara candidatos con los mismos cinco controles de
+carga de V16.5. Cada `Measurement` requiere un `run_id` y valores observados;
+si falta alguna métrica, el candidato queda fuera del frente y se informa qué
+campo falta. El frente usa medias por corrida y minimiza latencia P95, costo
+USD, brecha de correlación, CPU, memoria y duración de despliegue; maximiza
+throughput y `accepted / requests`. CPU y memoria son fracciones entre 0 y 1.
+
+La brecha `1 - correlation_rate` es un **proxy**, no una medición confirmada de
+pérdida de telemetría. La disponibilidad es la media de la razón de aceptadas
+por corrida, no uptime; la media de P95 tampoco es un P95 combinado. Costos,
+intervalos de medición y condiciones adicionales deben ser comparables y
+verificarse externamente.
+
+Los SLO configurables son límites superiores para objetivos minimizados e
+inferiores para maximizados; sin SLO el resultado se etiqueta no restringido.
+La robustez usa los percentiles adversos 95/5 de medias bootstrap, con al menos
+dos réplicas independientes por candidato. Es una evaluación por coordenada,
+no una garantía simultánea ni una prueba de significancia. Los candidatos
+sin réplicas suficientes se excluyen explícitamente del frente robusto.
+Los pesos escalares son opcionales y solo se aceptan con `weight_rationale` y
+un peso explícito por objetivo. Las puntuaciones usan normalización min-max
+entre candidatos factibles; dependen del conjunto comparado y no sustituyen al
+frente de Pareto.
+
+### Perfil de despliegue V16.9
+
+`v16.profiler.deploy_dag` analiza tiempos registrados de las 13 etapas
+definidas en `STAGES`. Para cada ejecución requiere un JSONL o JSONL gzip con
+una fila por etapa: `execution_id`, `stage`, `started_at`, `finished_at`,
+`source_ref` y `context` con `pipeline_id`, `environment` y `architecture_id`.
+Los tiempos deben tener zona horaria y proceder de relojes sincronizados. Se
+rechazan etapas ausentes, repetidas o incompatibles con las dependencias.
+
+El usuario aporta además un JSON con las 13 etapas como claves y una lista de
+predecesoras por etapa; el módulo no inventa un DAG para el pipeline:
+
+```bash
+python -m v16.profiler.deploy_dag reports/v16/timings.jsonl \
+  --dependencies reports/v16/dependencies.json --evidence-kind measured
+```
+
+El informe incluye SHA-256 de los archivos leídos, ruta crítica, número de rutas
+empatadas, holguras y duración por etapa, además de variabilidad entre
+ejecuciones con contexto idéntico. `source_ref` y `evidence_kind` son
+declaraciones del usuario: el hash demuestra qué archivo se analizó, no su
+autenticidad. Los datos de prueba deben etiquetarse `synthetic_test`.
+
+La ganancia de paralelización compara una ejecución **hipotética serial** con
+el tiempo ideal según el DAG y las duraciones aportadas; no es una ganancia
+medida ni necesariamente alcanzable. La lista de etapas críticas por duración
+no atribuye causas. Dependencias, contexto y evidencia deben verificarse
+externamente.
+
+### Resiliencia V16.10
+
+`v16.chaos.scenarios` cataloga los doce escenarios autorizados y ofrece
+validación y análisis de evidencias **sin ejecutar, programar ni desplegar
+fallos**. Tanto el plan como el análisis y el resumen requieren que la
+variable de proceso `ENVIRONMENT` y el proyecto declarado sean exactamente
+`t-mobile-geap-sbox`. Esta comprobación no verifica por sí sola el proyecto de
+ningún recurso ni sustituye IAM o autorización para intervenciones reales.
+
+`analyze_impact` exige IDs de ejecución e incidente y ventanas cronológicas
+`baseline` y `fault`, con `recovery` opcional y referencias a sus fuentes.
+Calcula cambios de aceptación y P95 solo con datos presentes. La aceptación
+no es uptime y una diferencia no demuestra causalidad. Para spans y logs
+puede recibir informes de V16.4 vinculados a cada ventana; rechaza conteos
+inconsistentes y mantiene `null` si el inventario no está completo o la
+ventana no ha cerrado. Las ausencias reconciliadas no prueban pérdida física.
+
+Una recuperación requiere `RecoveryEvidence` con tiempo, criterio y fuente
+explícitos; la mera transición a la fase de recuperación no demuestra que el
+servicio se recuperó. `summarize_recoveries` calcula MTTR solo sobre incidentes
+con recuperación observada y cuenta por separado los no observados; sus
+criterios, intervalos y fuentes deben verificarse externamente.
