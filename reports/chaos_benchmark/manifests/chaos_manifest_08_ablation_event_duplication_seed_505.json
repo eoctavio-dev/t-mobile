@@ -1,0 +1,86 @@
+[
+  {
+    "event_id": "hwk_event_duplication_001",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 63.325,
+    "duration_s": 1.481,
+    "intensity": 0.7605,
+    "seed": 4078851546,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_002",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 71.24,
+    "duration_s": 14.39,
+    "intensity": 0.9029,
+    "seed": 4087982971,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_003",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 82.179,
+    "duration_s": 0.5,
+    "intensity": 0.6341,
+    "seed": 4230765682,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_004",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 94.727,
+    "duration_s": 21.343,
+    "intensity": 0.7726,
+    "seed": 3376811450,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_005",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 98.573,
+    "duration_s": 1.274,
+    "intensity": 0.7056,
+    "seed": 3956539878,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_006",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 104.2,
+    "duration_s": 3.914,
+    "intensity": 1.0,
+    "seed": 3844143001,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  }
+]

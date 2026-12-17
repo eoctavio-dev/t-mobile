@@ -1,0 +1,114 @@
+[
+  {
+    "event_id": "ctmc_mcp_interruption_001",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 2.883,
+    "duration_s": 1.178,
+    "intensity": 0.45,
+    "seed": 3588082833,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_002",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 7.437,
+    "duration_s": 3.348,
+    "intensity": 0.45,
+    "seed": 370544726,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_003",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 10.785,
+    "duration_s": 2.351,
+    "intensity": 0.95,
+    "seed": 3112356105,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_004",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 74.394,
+    "duration_s": 1.679,
+    "intensity": 0.45,
+    "seed": 2830828545,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_005",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 76.072,
+    "duration_s": 4.838,
+    "intensity": 0.95,
+    "seed": 1608922274,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_006",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 101.1,
+    "duration_s": 6.637,
+    "intensity": 0.45,
+    "seed": 2936075897,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_007",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 107.737,
+    "duration_s": 4.713,
+    "intensity": 0.95,
+    "seed": 361930893,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_008",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 118.614,
+    "duration_s": 0.621,
+    "intensity": 0.45,
+    "seed": 1927436567,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  }
+]

@@ -1,0 +1,156 @@
+[
+  {
+    "event_id": "ctmc_otel_collector_drop_001",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 6.474,
+    "duration_s": 2.099,
+    "intensity": 0.45,
+    "seed": 595630903,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_002",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 16.862,
+    "duration_s": 5.549,
+    "intensity": 0.45,
+    "seed": 2733336643,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_003",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 22.41,
+    "duration_s": 2.161,
+    "intensity": 0.95,
+    "seed": 4105838230,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_004",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 34.105,
+    "duration_s": 0.562,
+    "intensity": 0.45,
+    "seed": 6327959,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_005",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 56.461,
+    "duration_s": 0.2,
+    "intensity": 0.45,
+    "seed": 2461444592,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_006",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 56.484,
+    "duration_s": 7.181,
+    "intensity": 0.95,
+    "seed": 1776934796,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_007",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 64.27,
+    "duration_s": 0.223,
+    "intensity": 0.45,
+    "seed": 4293497724,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_008",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 67.862,
+    "duration_s": 0.636,
+    "intensity": 0.45,
+    "seed": 1654435781,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_009",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 69.633,
+    "duration_s": 1.781,
+    "intensity": 0.45,
+    "seed": 2384691912,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_010",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 71.955,
+    "duration_s": 2.629,
+    "intensity": 0.45,
+    "seed": 1813787074,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_011",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 92.439,
+    "duration_s": 1.682,
+    "intensity": 0.45,
+    "seed": 4052788442,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  }
+]

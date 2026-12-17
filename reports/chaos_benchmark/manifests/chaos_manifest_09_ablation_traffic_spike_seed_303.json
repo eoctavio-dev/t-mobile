@@ -1,0 +1,184 @@
+[
+  {
+    "event_id": "hwk_traffic_spike_001",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 115.093,
+    "duration_s": 0.976,
+    "intensity": 0.8483,
+    "seed": 586959491,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_002",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 115.2,
+    "duration_s": 3.268,
+    "intensity": 0.7695,
+    "seed": 106092264,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_003",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 116.504,
+    "duration_s": 3.496,
+    "intensity": 0.9558,
+    "seed": 2014236237,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_004",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.095,
+    "duration_s": 2.233,
+    "intensity": 0.9979,
+    "seed": 1008391628,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_005",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.169,
+    "duration_s": 2.831,
+    "intensity": 0.9341,
+    "seed": 1737023393,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_006",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.211,
+    "duration_s": 1.855,
+    "intensity": 0.8971,
+    "seed": 1111584142,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_007",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.484,
+    "duration_s": 2.516,
+    "intensity": 1.0,
+    "seed": 3849296241,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_008",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.653,
+    "duration_s": 1.303,
+    "intensity": 1.0,
+    "seed": 3948857488,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_009",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.657,
+    "duration_s": 2.343,
+    "intensity": 1.0,
+    "seed": 2194744263,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_010",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 117.704,
+    "duration_s": 2.296,
+    "intensity": 1.0,
+    "seed": 2521332572,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_011",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 118.856,
+    "duration_s": 1.144,
+    "intensity": 0.998,
+    "seed": 4101156640,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_012",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 119.535,
+    "duration_s": 0.5,
+    "intensity": 1.0,
+    "seed": 2081564053,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_013",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 119.539,
+    "duration_s": 0.5,
+    "intensity": 0.9955,
+    "seed": 1230065131,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  }
+]

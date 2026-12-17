@@ -1,0 +1,352 @@
+[
+  {
+    "event_id": "hwk_rate_limit_429_001",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 54.278,
+    "duration_s": 1.811,
+    "intensity": 0.7605,
+    "seed": 71466716,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_002",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 59.248,
+    "duration_s": 17.587,
+    "intensity": 0.9029,
+    "seed": 3693711944,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_003",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 64.876,
+    "duration_s": 0.5,
+    "intensity": 0.7341,
+    "seed": 1772668337,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_004",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 72.492,
+    "duration_s": 2.647,
+    "intensity": 0.8888,
+    "seed": 2502940216,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_005",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 72.842,
+    "duration_s": 1.557,
+    "intensity": 0.8056,
+    "seed": 859007267,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_006",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 75.56,
+    "duration_s": 4.784,
+    "intensity": 1.0,
+    "seed": 1586027326,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_007",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 76.832,
+    "duration_s": 0.5,
+    "intensity": 0.9012,
+    "seed": 1539879534,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_008",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 77.289,
+    "duration_s": 19.008,
+    "intensity": 0.8531,
+    "seed": 4264743937,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_009",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 77.409,
+    "duration_s": 5.384,
+    "intensity": 1.0,
+    "seed": 202244600,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_010",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 77.689,
+    "duration_s": 2.745,
+    "intensity": 1.0,
+    "seed": 1398100676,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_011",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 78.056,
+    "duration_s": 3.265,
+    "intensity": 0.8747,
+    "seed": 455035968,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_012",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 78.252,
+    "duration_s": 21.693,
+    "intensity": 1.0,
+    "seed": 3241112184,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_013",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 78.511,
+    "duration_s": 3.797,
+    "intensity": 1.0,
+    "seed": 2820801829,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_014",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 79.381,
+    "duration_s": 2.652,
+    "intensity": 1.0,
+    "seed": 2958490813,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_015",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 80.268,
+    "duration_s": 10.065,
+    "intensity": 0.9329,
+    "seed": 3919636071,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_016",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 80.469,
+    "duration_s": 3.66,
+    "intensity": 0.8865,
+    "seed": 2514965708,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_017",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 80.78,
+    "duration_s": 0.653,
+    "intensity": 1.0,
+    "seed": 1987910170,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_018",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 80.933,
+    "duration_s": 0.5,
+    "intensity": 0.9946,
+    "seed": 3463936994,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_019",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 86.045,
+    "duration_s": 3.216,
+    "intensity": 1.0,
+    "seed": 1218120130,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_020",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 86.169,
+    "duration_s": 5.638,
+    "intensity": 0.9626,
+    "seed": 3989281002,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_021",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 86.446,
+    "duration_s": 12.837,
+    "intensity": 1.0,
+    "seed": 1137998849,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_022",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 87.84,
+    "duration_s": 10.956,
+    "intensity": 0.8942,
+    "seed": 3457410333,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_023",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 88.3,
+    "duration_s": 1.093,
+    "intensity": 0.9692,
+    "seed": 1920217732,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_024",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 89.555,
+    "duration_s": 3.429,
+    "intensity": 0.8532,
+    "seed": 186943902,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_025",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 92.652,
+    "duration_s": 1.835,
+    "intensity": 0.971,
+    "seed": 3775574,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  }
+]

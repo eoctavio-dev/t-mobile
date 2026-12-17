@@ -1,0 +1,92 @@
+[
+  {
+    "event_id": "rel_network_latency_001",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 21.375,
+    "duration_s": 12.817,
+    "intensity": 0.7481,
+    "seed": 3738147208,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_002",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 35.127,
+    "duration_s": 4.183,
+    "intensity": 0.7655,
+    "seed": 1006075984,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_003",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 44.493,
+    "duration_s": 4.403,
+    "intensity": 0.8119,
+    "seed": 2600107616,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_004",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 59.181,
+    "duration_s": 5.815,
+    "intensity": 0.7325,
+    "seed": 845315449,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_005",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 75.946,
+    "duration_s": 3.732,
+    "intensity": 0.5326,
+    "seed": 1269748617,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_006",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 81.84,
+    "duration_s": 15.705,
+    "intensity": 0.7489,
+    "seed": 2324902717,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  }
+]

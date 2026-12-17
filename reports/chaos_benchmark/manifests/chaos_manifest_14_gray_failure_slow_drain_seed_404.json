@@ -1,0 +1,184 @@
+[
+  {
+    "event_id": "ctmc_gray_failure_brownout_001",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 1.017,
+    "duration_s": 4.338,
+    "intensity": 0.45,
+    "seed": 495317381,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_002",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 5.355,
+    "duration_s": 0.654,
+    "intensity": 0.95,
+    "seed": 3810654587,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_003",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 16.1,
+    "duration_s": 3.371,
+    "intensity": 0.45,
+    "seed": 2879300916,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_004",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 20.643,
+    "duration_s": 17.844,
+    "intensity": 0.45,
+    "seed": 3496640998,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_005",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 45.753,
+    "duration_s": 6.328,
+    "intensity": 0.45,
+    "seed": 1639360468,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_006",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 52.081,
+    "duration_s": 5.873,
+    "intensity": 0.95,
+    "seed": 1189759013,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_007",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 73.348,
+    "duration_s": 1.692,
+    "intensity": 0.45,
+    "seed": 53695787,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_008",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 75.039,
+    "duration_s": 4.703,
+    "intensity": 0.95,
+    "seed": 590722555,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_009",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 81.32,
+    "duration_s": 4.374,
+    "intensity": 0.45,
+    "seed": 235587649,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_010",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 85.695,
+    "duration_s": 0.313,
+    "intensity": 0.95,
+    "seed": 3587010412,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_011",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 90.619,
+    "duration_s": 14.119,
+    "intensity": 0.45,
+    "seed": 2405076124,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_012",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 107.331,
+    "duration_s": 0.448,
+    "intensity": 0.45,
+    "seed": 3275692014,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_013",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 107.779,
+    "duration_s": 12.221,
+    "intensity": 0.95,
+    "seed": 2481657465,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  }
+]

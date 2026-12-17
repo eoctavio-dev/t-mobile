@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>GEAP v16 Statistical Dashboard</title>
+<style>
+body { font-family: system-ui, -apple-system, sans-serif; margin: 2rem; background: #0f172a; color: #e2e8f0; }
+h1, h2 { color: #38bdf8; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem; }
+.card { background: #1e293b; padding: 1rem; border-radius: 8px; border: 1px solid #334155; }
+table { width: 100%; border-collapse: collapse; background: #1e293b; font-size: 0.9rem; }
+th, td { padding: 0.6rem; border-bottom: 1px solid #334155; text-align: left; }
+th { background: #0284c7; color: #fff; }
+</style></head><body>
+<h1>GEAP v16 — Análisis Estadístico Comparativo (1k → 20k → 50k)</h1>
+<p>Generado: 2026-12-16T16:54:12.788441+00:00 | Total de corridas analizadas: <b>592</b></p>
+<div class="grid">
+  <div class="card"><div>Sobol: Escala Agentes</div><h2>33.2%</h2></div>
+  <div class="card"><div>Sobol: Traffic Shape</div><h2>16.4%</h2></div>
+  <div class="card"><div>Sobol: Fault Mode</div><h2>0.0%</h2></div>
+  <div class="card"><div>Sobol: Interacciones</div><h2>50.5%</h2></div>
+</div>
+<h2>Ranking Pareto + TOPSIS (55 Regímenes Experimentales)</h2>
+<table><thead><tr><th>#</th><th>Pareto</th><th>Traffic Shape</th><th>Fallo</th><th>N</th><th>P95</th><th>RPS</th><th>Error</th><th>TOPSIS</th></tr></thead>
+<tbody><tr><td>1</td><td>★</td><td>random_brownian</td><td>none (0.00)</td><td>26</td><td>894.26 ms</td><td>177.80</td><td>0.00%</td><td><b>0.9855</b></td></tr>
+<tr><td>2</td><td>★</td><td>uniform_steady</td><td>none (0.00)</td><td>106</td><td>2108.23 ms</td><td>155.94</td><td>0.87%</td><td><b>0.8349</b></td></tr>
+<tr><td>3</td><td></td><td>random_walk_markov</td><td>none (0.00)</td><td>46</td><td>4881.48 ms</td><td>107.82</td><td>1.40%</td><td><b>0.6708</b></td></tr>
+<tr><td>4</td><td></td><td>otel_drift_oscillation</td><td>none (0.00)</td><td>50</td><td>4453.90 ms</td><td>100.47</td><td>1.62%</td><td><b>0.6460</b></td></tr>
+<tr><td>5</td><td></td><td>adversarial_wave</td><td>none (0.00)</td><td>53</td><td>4782.03 ms</td><td>95.68</td><td>1.83%</td><td><b>0.6174</b></td></tr>
+<tr><td>6</td><td></td><td>periodic_cron_spikes</td><td>none (0.00)</td><td>50</td><td>10813.15 ms</td><td>100.47</td><td>1.62%</td><td><b>0.4760</b></td></tr>
+<tr><td>7</td><td></td><td>heavy_tail_pareto</td><td>none (0.00)</td><td>50</td><td>10651.73 ms</td><td>100.32</td><td>2.50%</td><td><b>0.3867</b></td></tr>
+<tr><td>8</td><td></td><td>sinusoidal_diurnal</td><td>none (0.00)</td><td>54</td><td>11495.96 ms</td><td>95.36</td><td>2.33%</td><td><b>0.3748</b></td></tr>
+<tr><td>9</td><td></td><td>double_tap_burst</td><td>none (0.00)</td><td>50</td><td>14076.89 ms</td><td>100.40</td><td>2.05%</td><td><b>0.3287</b></td></tr>
+<tr><td>10</td><td></td><td>sawtooth_ramp</td><td>none (0.00)</td><td>54</td><td>15394.08 ms</td><td>100.53</td><td>2.59%</td><td><b>0.2233</b></td></tr>
+<tr><td>11</td><td></td><td>flash_crowd_storm</td><td>none (0.00)</td><td>53</td><td>19545.14 ms</td><td>95.42</td><td>3.38%</td><td><b>0.0188</b></td></tr></tbody></table>
+</body></html>

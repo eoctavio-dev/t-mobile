@@ -1,0 +1,182 @@
+[
+  {
+    "event_id": "det_001",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 30.0,
+    "duration_s": 14.0,
+    "intensity": 0.95,
+    "seed": 351611337,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "casc_001",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 31.1,
+    "duration_s": 11.9,
+    "intensity": 0.874,
+    "seed": 2114323013,
+    "generation_mode": "cascade",
+    "parent_event_id": "det_001",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.779,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_002",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 31.5,
+    "duration_s": 11.9,
+    "intensity": 0.8075,
+    "seed": 3582339373,
+    "generation_mode": "cascade",
+    "parent_event_id": "det_001",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5225,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_005",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 32.0,
+    "duration_s": 10.115,
+    "intensity": 0.8303,
+    "seed": 2252622176,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_001",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6642,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_007",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 32.9,
+    "duration_s": 10.115,
+    "intensity": 0.7106,
+    "seed": 1528060870,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_002",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5652,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_006",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 33.1,
+    "duration_s": 10.115,
+    "intensity": 0.6992,
+    "seed": 1153324941,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_001",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5244,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_009",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 33.4,
+    "duration_s": 8.598,
+    "intensity": 0.7307,
+    "seed": 2027411992,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_005",
+    "metadata": {
+      "hop": 3,
+      "p_transmit": 0.5812,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "det_002",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 44.2,
+    "duration_s": 16.0,
+    "intensity": 0.98,
+    "seed": 2187299786,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "det_003",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 44.5,
+    "duration_s": 12.0,
+    "intensity": 0.85,
+    "seed": 312947743,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "casc_003",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 45.3,
+    "duration_s": 13.6,
+    "intensity": 0.9016,
+    "seed": 2987366163,
+    "generation_mode": "cascade",
+    "parent_event_id": "det_002",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.8036,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_004",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 45.7,
+    "duration_s": 13.6,
+    "intensity": 0.833,
+    "seed": 1484749803,
+    "generation_mode": "cascade",
+    "parent_event_id": "det_002",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.539,
+      "percolation_threshold": 0.4
+    }
+  },
+  {
+    "event_id": "casc_008",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 47.1,
+    "duration_s": 11.56,
+    "intensity": 0.733,
+    "seed": 2226471644,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_004",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5831,
+      "percolation_threshold": 0.4
+    }
+  }
+]

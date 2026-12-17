@@ -1,0 +1,114 @@
+[
+  {
+    "event_id": "hwk_event_duplication_001",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 52.669,
+    "duration_s": 7.593,
+    "intensity": 0.621,
+    "seed": 1533734589,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_002",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 53.27,
+    "duration_s": 2.116,
+    "intensity": 0.9478,
+    "seed": 1134522924,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_003",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 54.197,
+    "duration_s": 4.354,
+    "intensity": 0.9903,
+    "seed": 2677191384,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_004",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 54.272,
+    "duration_s": 4.241,
+    "intensity": 0.9668,
+    "seed": 144743650,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_005",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 56.841,
+    "duration_s": 13.063,
+    "intensity": 1.0,
+    "seed": 761801662,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_006",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 58.471,
+    "duration_s": 10.643,
+    "intensity": 0.9301,
+    "seed": 1068556169,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_007",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 86.94,
+    "duration_s": 0.5,
+    "intensity": 0.705,
+    "seed": 2275352660,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  },
+  {
+    "event_id": "hwk_event_duplication_008",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 87.854,
+    "duration_s": 4.316,
+    "intensity": 0.6887,
+    "seed": 3114435589,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.56
+    }
+  }
+]

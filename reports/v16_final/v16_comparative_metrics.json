@@ -1,0 +1,365 @@
+{
+  "generated_at": "2026-12-16T16:54:12.788441+00:00",
+  "total_runs_analyzed": 592,
+  "phase_summary": {
+    "base_1k": {
+      "runs": 377,
+      "max_agents": 50000,
+      "p95_ms": {
+        "mean": 13517.6528,
+        "ci95_low": 11828.9811,
+        "ci95_high": 15118.6239,
+        "std": 15994.5652,
+        "n": 377
+      },
+      "throughput_rps": {
+        "mean": 62.0292,
+        "ci95_low": 46.3118,
+        "ci95_high": 80.0044,
+        "std": 161.9648,
+        "n": 377
+      },
+      "error_rate": {
+        "mean": 0.0289,
+        "ci95_low": 0.0234,
+        "ci95_high": 0.0353,
+        "std": 0.0578,
+        "n": 377
+      },
+      "trace_loss_rate": {
+        "mean": 0.6756,
+        "ci95_low": 0.6713,
+        "ci95_high": 0.6798,
+        "std": 0.0412,
+        "n": 377
+      }
+    },
+    "evolutionary_50k": {
+      "runs": 49,
+      "max_agents": 50000,
+      "p95_ms": {
+        "mean": 501.0582,
+        "ci95_low": 412.3488,
+        "ci95_high": 589.348,
+        "std": 312.7098,
+        "n": 49
+      },
+      "throughput_rps": {
+        "mean": 232.9932,
+        "ci95_low": 172.619,
+        "ci95_high": 305.2721,
+        "std": 233.0663,
+        "n": 49
+      },
+      "error_rate": {
+        "mean": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.0,
+        "std": 0.0,
+        "n": 49
+      },
+      "trace_loss_rate": {
+        "mean": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.0,
+        "std": 0.0,
+        "n": 49
+      }
+    },
+    "full_factorial_20k": {
+      "runs": 166,
+      "max_agents": 20000,
+      "p95_ms": {
+        "mean": 552.712,
+        "ci95_low": 517.2449,
+        "ci95_high": 588.8214,
+        "std": 234.0618,
+        "n": 166
+      },
+      "throughput_rps": {
+        "mean": 193.3735,
+        "ci95_low": 177.9116,
+        "ci95_high": 209.4378,
+        "std": 104.8468,
+        "n": 166
+      },
+      "error_rate": {
+        "mean": 0.0,
+        "ci95_low": 0.0,
+        "ci95_high": 0.0,
+        "std": 0.0,
+        "n": 166
+      },
+      "trace_loss_rate": {
+        "mean": 0.004,
+        "ci95_low": 0.0,
+        "ci95_high": 0.012,
+        "std": 0.0516,
+        "n": 166
+      }
+    }
+  },
+  "sobol_sensitivity_first_order": {
+    "agents_count": 0.3317,
+    "traffic_shape": 0.1636,
+    "fault_mode": 0.0,
+    "residual_interaction": 0.5047
+  },
+  "usl_scalability_models": {
+    "adversarial_wave": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 830.0,
+      "r2": 1.0
+    },
+    "double_tap_burst": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 829.36,
+      "r2": 1.0
+    },
+    "flash_crowd_storm": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 827.02,
+      "r2": 0.9999
+    },
+    "heavy_tail_pareto": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 828.46,
+      "r2": 1.0
+    },
+    "otel_drift_oscillation": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 830.22,
+      "r2": 1.0
+    },
+    "periodic_cron_spikes": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 830.23,
+      "r2": 1.0
+    },
+    "random_brownian": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 833.33,
+      "r2": 1.0
+    },
+    "random_walk_markov": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 830.39,
+      "r2": 1.0
+    },
+    "sawtooth_ramp": {
+      "sigma_contention": 8e-06,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 593.95,
+      "r2": 0.9165
+    },
+    "sinusoidal_diurnal": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 828.98,
+      "r2": 1.0
+    },
+    "uniform_steady": {
+      "sigma_contention": 0.0,
+      "kappa_coherency": 0.0,
+      "n_max_optimal": 50000.0,
+      "x_max_rps": 830.93,
+      "r2": 1.0
+    }
+  },
+  "pareto_topsis_ranking": [
+    {
+      "traffic_shape": "random_brownian",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 26,
+      "p95_mean": 894.2581,
+      "p95_ci95": [
+        750.4792,
+        1043.0092
+      ],
+      "thr_mean": 177.8013,
+      "err_mean": 0.0,
+      "loss_mean": 0.287,
+      "is_pareto_optimal": true,
+      "topsis_score": 0.9855
+    },
+    {
+      "traffic_shape": "uniform_steady",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 106,
+      "p95_mean": 2108.2326,
+      "p95_ci95": [
+        1347.3224,
+        3109.2293
+      ],
+      "thr_mean": 155.9445,
+      "err_mean": 0.0087,
+      "loss_mean": 0.2604,
+      "is_pareto_optimal": true,
+      "topsis_score": 0.8349
+    },
+    {
+      "traffic_shape": "random_walk_markov",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 46,
+      "p95_mean": 4881.4765,
+      "p95_ci95": [
+        2827.2152,
+        7532.3309
+      ],
+      "thr_mean": 107.817,
+      "err_mean": 0.014,
+      "loss_mean": 0.4646,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.6708
+    },
+    {
+      "traffic_shape": "otel_drift_oscillation",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 50,
+      "p95_mean": 4453.8986,
+      "p95_ci95": [
+        2606.5962,
+        6783.9348
+      ],
+      "thr_mean": 100.4693,
+      "err_mean": 0.0162,
+      "loss_mean": 0.5141,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.646
+    },
+    {
+      "traffic_shape": "adversarial_wave",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 53,
+      "p95_mean": 4782.0323,
+      "p95_ci95": [
+        3038.7645,
+        7011.0089
+      ],
+      "thr_mean": 95.6755,
+      "err_mean": 0.0183,
+      "loss_mean": 0.4788,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.6174
+    },
+    {
+      "traffic_shape": "periodic_cron_spikes",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 50,
+      "p95_mean": 10813.1524,
+      "p95_ci95": [
+        6930.2986,
+        15166.132
+      ],
+      "thr_mean": 100.4703,
+      "err_mean": 0.0162,
+      "loss_mean": 0.4683,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.476
+    },
+    {
+      "traffic_shape": "heavy_tail_pareto",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 50,
+      "p95_mean": 10651.7264,
+      "p95_ci95": [
+        6590.5606,
+        15134.0152
+      ],
+      "thr_mean": 100.323,
+      "err_mean": 0.025,
+      "loss_mean": 0.4696,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.3867
+    },
+    {
+      "traffic_shape": "sinusoidal_diurnal",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 54,
+      "p95_mean": 11495.9637,
+      "p95_ci95": [
+        7823.4415,
+        15817.9526
+      ],
+      "thr_mean": 95.3593,
+      "err_mean": 0.0233,
+      "loss_mean": 0.4874,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.3748
+    },
+    {
+      "traffic_shape": "double_tap_burst",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 50,
+      "p95_mean": 14076.889,
+      "p95_ci95": [
+        9488.4878,
+        18644.96
+      ],
+      "thr_mean": 100.3977,
+      "err_mean": 0.0205,
+      "loss_mean": 0.4655,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.3287
+    },
+    {
+      "traffic_shape": "sawtooth_ramp",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 54,
+      "p95_mean": 15394.0794,
+      "p95_ci95": [
+        10377.393,
+        21919.3676
+      ],
+      "thr_mean": 100.5327,
+      "err_mean": 0.0259,
+      "loss_mean": 0.4808,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.2233
+    },
+    {
+      "traffic_shape": "flash_crowd_storm",
+      "fault_mode": "none",
+      "fault_rate": 0.0,
+      "runs": 53,
+      "p95_mean": 19545.1415,
+      "p95_ci95": [
+        14504.3813,
+        24502.5268
+      ],
+      "thr_mean": 95.4182,
+      "err_mean": 0.0338,
+      "loss_mean": 0.4796,
+      "is_pareto_optimal": false,
+      "topsis_score": 0.0188
+    }
+  ]
+}

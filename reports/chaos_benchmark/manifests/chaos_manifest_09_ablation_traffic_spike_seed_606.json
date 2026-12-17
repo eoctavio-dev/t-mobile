@@ -1,0 +1,30 @@
+[
+  {
+    "event_id": "hwk_traffic_spike_001",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 10.256,
+    "duration_s": 4.938,
+    "intensity": 0.748,
+    "seed": 8925665,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_002",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 58.388,
+    "duration_s": 6.259,
+    "intensity": 0.6739,
+    "seed": 4005141683,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.686
+    }
+  }
+]

@@ -1,0 +1,1611 @@
+[
+  {
+    "event_id": "ctmc_mcp_interruption_001",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 3.729,
+    "duration_s": 10.282,
+    "intensity": 0.45,
+    "seed": 3317987263,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_001",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 4.821,
+    "duration_s": 21.343,
+    "intensity": 0.7726,
+    "seed": 3143075086,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_004",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 5.921,
+    "duration_s": 18.142,
+    "intensity": 0.7108,
+    "seed": 3604902629,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_001",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.6335,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "rel_cpu_saturation_001",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 6.814,
+    "duration_s": 9.502,
+    "intensity": 0.771,
+    "seed": 2546376847,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.4,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "casc_038",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 6.821,
+    "duration_s": 15.421,
+    "intensity": 0.6753,
+    "seed": 2644141587,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_004",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5402,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_002",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 7.728,
+    "duration_s": 1.274,
+    "intensity": 0.7056,
+    "seed": 497702440,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_001",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 8.814,
+    "duration_s": 8.077,
+    "intensity": 0.6168,
+    "seed": 3582488857,
+    "generation_mode": "cascade",
+    "parent_event_id": "rel_cpu_saturation_001",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.4626,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_005",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 9.228,
+    "duration_s": 1.083,
+    "intensity": 0.5998,
+    "seed": 3204322626,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_002",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.3881,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_003",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 12.145,
+    "duration_s": 3.914,
+    "intensity": 1.0,
+    "seed": 92185456,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_006",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 13.245,
+    "duration_s": 3.327,
+    "intensity": 0.92,
+    "seed": 2073125470,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_003",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.82,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_002",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 14.011,
+    "duration_s": 1.938,
+    "intensity": 0.95,
+    "seed": 3077301098,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "casc_039",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 14.145,
+    "duration_s": 2.828,
+    "intensity": 0.874,
+    "seed": 154318741,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_006",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6992,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_029",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 15.111,
+    "duration_s": 1.647,
+    "intensity": 0.874,
+    "seed": 1824525197,
+    "generation_mode": "cascade",
+    "parent_event_id": "ctmc_mcp_interruption_002",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.779,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_030",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 15.511,
+    "duration_s": 1.647,
+    "intensity": 0.8075,
+    "seed": 1867072171,
+    "generation_mode": "cascade",
+    "parent_event_id": "ctmc_mcp_interruption_002",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5225,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "rel_cpu_saturation_002",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 23.327,
+    "duration_s": 13.239,
+    "intensity": 0.3863,
+    "seed": 878964518,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.4,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "corr_002",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 39.49,
+    "duration_s": 17.343,
+    "intensity": 0.6194,
+    "seed": 2297548483,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.92
+    }
+  },
+  {
+    "event_id": "corr_005",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 39.703,
+    "duration_s": 18.264,
+    "intensity": 0.7183,
+    "seed": 311123099,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.92
+    }
+  },
+  {
+    "event_id": "corr_004",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 39.842,
+    "duration_s": 16.966,
+    "intensity": 0.5789,
+    "seed": 1229585432,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.92
+    }
+  },
+  {
+    "event_id": "corr_001",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 40.706,
+    "duration_s": 18.319,
+    "intensity": 0.7243,
+    "seed": 411655902,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.92
+    }
+  },
+  {
+    "event_id": "casc_036",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 40.742,
+    "duration_s": 14.421,
+    "intensity": 0.55,
+    "seed": 698991560,
+    "generation_mode": "cascade",
+    "parent_event_id": "corr_004",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.44,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "corr_003",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 40.849,
+    "duration_s": 17.978,
+    "intensity": 0.6876,
+    "seed": 1955697413,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.92
+    }
+  },
+  {
+    "event_id": "casc_035",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 41.103,
+    "duration_s": 15.524,
+    "intensity": 0.6321,
+    "seed": 1945557181,
+    "generation_mode": "cascade",
+    "parent_event_id": "corr_005",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5028,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_003",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 47.52,
+    "duration_s": 2.996,
+    "intensity": 0.45,
+    "seed": 2101804733,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_004",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 49.344,
+    "duration_s": 15.552,
+    "intensity": 0.5531,
+    "seed": 363127306,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_005",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 49.606,
+    "duration_s": 4.405,
+    "intensity": 0.8359,
+    "seed": 3268968864,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_006",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 50.077,
+    "duration_s": 2.246,
+    "intensity": 1.0,
+    "seed": 783417809,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_004",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 50.516,
+    "duration_s": 4.224,
+    "intensity": 0.95,
+    "seed": 2696206334,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_007",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 50.645,
+    "duration_s": 2.671,
+    "intensity": 0.8747,
+    "seed": 2150378685,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_008",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 50.941,
+    "duration_s": 17.749,
+    "intensity": 1.0,
+    "seed": 3232322124,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_009",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 51.311,
+    "duration_s": 3.107,
+    "intensity": 1.0,
+    "seed": 4184246501,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_031",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 51.616,
+    "duration_s": 3.59,
+    "intensity": 0.874,
+    "seed": 250061971,
+    "generation_mode": "cascade",
+    "parent_event_id": "ctmc_mcp_interruption_004",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.779,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_007",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 51.745,
+    "duration_s": 2.27,
+    "intensity": 0.8047,
+    "seed": 3207254573,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_007",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.7173,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_032",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 52.016,
+    "duration_s": 3.59,
+    "intensity": 0.8075,
+    "seed": 2299499460,
+    "generation_mode": "cascade",
+    "parent_event_id": "ctmc_mcp_interruption_004",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5225,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_008",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 52.041,
+    "duration_s": 15.087,
+    "intensity": 0.92,
+    "seed": 3969142581,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_008",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.82,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_009",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 52.411,
+    "duration_s": 2.641,
+    "intensity": 0.92,
+    "seed": 3802269519,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_009",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.82,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_010",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 52.534,
+    "duration_s": 2.17,
+    "intensity": 1.0,
+    "seed": 1267795980,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_040",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 52.645,
+    "duration_s": 1.929,
+    "intensity": 0.7645,
+    "seed": 984500408,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_007",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6116,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_010",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 52.811,
+    "duration_s": 2.641,
+    "intensity": 0.85,
+    "seed": 1537566497,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_009",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.55,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_041",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 52.941,
+    "duration_s": 12.824,
+    "intensity": 0.874,
+    "seed": 3195749797,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_008",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6992,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_061",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 53.416,
+    "duration_s": 3.051,
+    "intensity": 0.7106,
+    "seed": 2754712382,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_032",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5652,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_060",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 53.616,
+    "duration_s": 3.051,
+    "intensity": 0.6992,
+    "seed": 3241212432,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_031",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5244,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_011",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 53.634,
+    "duration_s": 1.844,
+    "intensity": 0.92,
+    "seed": 1826895662,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_010",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.82,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_011",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 53.874,
+    "duration_s": 8.235,
+    "intensity": 0.9329,
+    "seed": 122776895,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_012",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 54.188,
+    "duration_s": 2.995,
+    "intensity": 0.8865,
+    "seed": 420035016,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_042",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 54.211,
+    "duration_s": 2.245,
+    "intensity": 0.748,
+    "seed": 2554560003,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_010",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.595,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_043",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 54.534,
+    "duration_s": 1.567,
+    "intensity": 0.874,
+    "seed": 2787843479,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_011",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6992,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_013",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 54.64,
+    "duration_s": 0.534,
+    "intensity": 1.0,
+    "seed": 3647301542,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_014",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 54.856,
+    "duration_s": 0.5,
+    "intensity": 0.9946,
+    "seed": 2595889318,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_012",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 54.974,
+    "duration_s": 7.0,
+    "intensity": 0.8583,
+    "seed": 2516334680,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_011",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.765,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_014",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 55.288,
+    "duration_s": 2.546,
+    "intensity": 0.8156,
+    "seed": 2447660456,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_012",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.7269,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_013",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 55.374,
+    "duration_s": 7.0,
+    "intensity": 0.793,
+    "seed": 3313981802,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_011",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5131,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_044",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 55.634,
+    "duration_s": 1.567,
+    "intensity": 0.736,
+    "seed": 1281381438,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_011",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.552,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_015",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 55.688,
+    "duration_s": 2.546,
+    "intensity": 0.7535,
+    "seed": 2443103305,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_012",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.4876,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_045",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 55.874,
+    "duration_s": 5.95,
+    "intensity": 0.8154,
+    "seed": 2772215231,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_012",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6523,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_064",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 55.934,
+    "duration_s": 1.332,
+    "intensity": 0.7691,
+    "seed": 2123270540,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_043",
+    "metadata": {
+      "hop": 3,
+      "p_transmit": 0.6118,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_017",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 55.956,
+    "duration_s": 0.5,
+    "intensity": 0.915,
+    "seed": 2438825981,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_014",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.8156,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_016",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 56.14,
+    "duration_s": 0.5,
+    "intensity": 0.85,
+    "seed": 2424663905,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_013",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.55,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_046",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 56.774,
+    "duration_s": 5.95,
+    "intensity": 0.6978,
+    "seed": 2658789427,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_013",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5551,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_049",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 56.856,
+    "duration_s": 0.5,
+    "intensity": 0.8692,
+    "seed": 745056282,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_017",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6954,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_047",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 57.088,
+    "duration_s": 2.164,
+    "intensity": 0.6631,
+    "seed": 383701001,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_015",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5274,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_065",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 57.274,
+    "duration_s": 5.058,
+    "intensity": 0.7176,
+    "seed": 3382848423,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_045",
+    "metadata": {
+      "hop": 3,
+      "p_transmit": 0.5708,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_048",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 57.54,
+    "duration_s": 0.5,
+    "intensity": 0.748,
+    "seed": 4072189937,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_016",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.595,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_050",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 57.956,
+    "duration_s": 0.5,
+    "intensity": 0.732,
+    "seed": 2232980040,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_017",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.549,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_066",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 58.256,
+    "duration_s": 0.5,
+    "intensity": 0.7649,
+    "seed": 127125710,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_049",
+    "metadata": {
+      "hop": 3,
+      "p_transmit": 0.6084,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_001",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 63.195,
+    "duration_s": 8.995,
+    "intensity": 0.902,
+    "seed": 3322390055,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.15,
+      "weibull_lambda": 48.0
+    }
+  },
+  {
+    "event_id": "casc_003",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 64.095,
+    "duration_s": 7.646,
+    "intensity": 0.8569,
+    "seed": 4145346519,
+    "generation_mode": "cascade",
+    "parent_event_id": "rel_instance_crash_001",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.6855,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_015",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 64.445,
+    "duration_s": 2.632,
+    "intensity": 1.0,
+    "seed": 3587017919,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_016",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 64.592,
+    "duration_s": 4.613,
+    "intensity": 0.9626,
+    "seed": 2181651882,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_017",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 64.906,
+    "duration_s": 10.503,
+    "intensity": 0.9383,
+    "seed": 3117061064,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_037",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 65.495,
+    "duration_s": 6.499,
+    "intensity": 0.7541,
+    "seed": 2320566968,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_003",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5998,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_018",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 65.545,
+    "duration_s": 2.237,
+    "intensity": 0.92,
+    "seed": 2487286712,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_015",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.82,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_020",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 65.692,
+    "duration_s": 3.921,
+    "intensity": 0.8856,
+    "seed": 1573545018,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_016",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.7893,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_019",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 65.945,
+    "duration_s": 2.237,
+    "intensity": 0.85,
+    "seed": 4207915059,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_015",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.55,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_021",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 66.406,
+    "duration_s": 8.928,
+    "intensity": 0.7976,
+    "seed": 1427488425,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_017",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5161,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_052",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 66.592,
+    "duration_s": 3.333,
+    "intensity": 0.8413,
+    "seed": 2898667963,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_020",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6731,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_018",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 66.774,
+    "duration_s": 4.065,
+    "intensity": 1.0,
+    "seed": 2011870226,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_051",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 67.545,
+    "duration_s": 1.901,
+    "intensity": 0.736,
+    "seed": 911425955,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_018",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.552,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_053",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 67.692,
+    "duration_s": 3.333,
+    "intensity": 0.7085,
+    "seed": 3530181373,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_020",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5314,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_022",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 67.874,
+    "duration_s": 3.455,
+    "intensity": 0.92,
+    "seed": 599760480,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_018",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.82,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_023",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 68.274,
+    "duration_s": 3.455,
+    "intensity": 0.85,
+    "seed": 271757923,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_018",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.55,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_054",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 69.674,
+    "duration_s": 2.937,
+    "intensity": 0.748,
+    "seed": 980077625,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_023",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.595,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_019",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 75.224,
+    "duration_s": 2.805,
+    "intensity": 0.6532,
+    "seed": 555231266,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_024",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 76.324,
+    "duration_s": 2.384,
+    "intensity": 0.6009,
+    "seed": 2980879933,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_019",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5356,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_055",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 77.224,
+    "duration_s": 2.026,
+    "intensity": 0.5709,
+    "seed": 151117259,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_024",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.4567,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_056",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 78.324,
+    "duration_s": 2.026,
+    "intensity": 0.4807,
+    "seed": 4168397534,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_024",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.3605,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_002",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 85.952,
+    "duration_s": 3.584,
+    "intensity": 0.9771,
+    "seed": 1716035459,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.15,
+      "weibull_lambda": 48.0
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_020",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 86.54,
+    "duration_s": 1.502,
+    "intensity": 0.671,
+    "seed": 3132618732,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "rel_cpu_saturation_003",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 87.297,
+    "duration_s": 10.416,
+    "intensity": 0.6714,
+    "seed": 167103472,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.4,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "casc_025",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 87.64,
+    "duration_s": 1.277,
+    "intensity": 0.6173,
+    "seed": 3893699205,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_020",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5502,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_026",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 88.04,
+    "duration_s": 1.277,
+    "intensity": 0.5704,
+    "seed": 1456482720,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_020",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.3691,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_002",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 89.297,
+    "duration_s": 8.854,
+    "intensity": 0.5371,
+    "seed": 386881702,
+    "generation_mode": "cascade",
+    "parent_event_id": "rel_cpu_saturation_003",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.4028,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_057",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 89.64,
+    "duration_s": 1.085,
+    "intensity": 0.4938,
+    "seed": 2294899564,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_025",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.3704,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_005",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 90.07,
+    "duration_s": 1.799,
+    "intensity": 0.45,
+    "seed": 1904695199,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_mcp_interruption_006",
+    "fault_type": "mcp_interruption",
+    "target_component": "mcp_server",
+    "start_offset_s": 91.869,
+    "duration_s": 4.585,
+    "intensity": 0.95,
+    "seed": 1792182424,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "casc_033",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 92.969,
+    "duration_s": 3.897,
+    "intensity": 0.874,
+    "seed": 3559343047,
+    "generation_mode": "cascade",
+    "parent_event_id": "ctmc_mcp_interruption_006",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.779,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_034",
+    "fault_type": "event_duplication",
+    "target_component": "otel_collector",
+    "start_offset_s": 93.369,
+    "duration_s": 3.897,
+    "intensity": 0.8075,
+    "seed": 1277073970,
+    "generation_mode": "cascade",
+    "parent_event_id": "ctmc_mcp_interruption_006",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5225,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_062",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 93.869,
+    "duration_s": 3.312,
+    "intensity": 0.8303,
+    "seed": 2367817693,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_033",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.6642,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_063",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 94.969,
+    "duration_s": 3.312,
+    "intensity": 0.6992,
+    "seed": 3805411502,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_033",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5244,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_067",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 95.269,
+    "duration_s": 2.815,
+    "intensity": 0.7307,
+    "seed": 1638700515,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_062",
+    "metadata": {
+      "hop": 3,
+      "p_transmit": 0.5812,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_021",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 101.051,
+    "duration_s": 1.809,
+    "intensity": 0.6411,
+    "seed": 364614282,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_027",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 102.151,
+    "duration_s": 1.538,
+    "intensity": 0.5898,
+    "seed": 2040057399,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_021",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5257,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_058",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 104.151,
+    "duration_s": 1.307,
+    "intensity": 0.4718,
+    "seed": 3337568589,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_027",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.3539,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "hwk_traffic_spike_022",
+    "fault_type": "traffic_spike",
+    "target_component": "mcp_server",
+    "start_offset_s": 105.523,
+    "duration_s": 0.5,
+    "intensity": 0.7224,
+    "seed": 2980363348,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.735
+    }
+  },
+  {
+    "event_id": "casc_028",
+    "fault_type": "cpu_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 106.623,
+    "duration_s": 0.5,
+    "intensity": 0.6646,
+    "seed": 4073201903,
+    "generation_mode": "cascade",
+    "parent_event_id": "hwk_traffic_spike_022",
+    "metadata": {
+      "hop": 1,
+      "p_transmit": 0.5924,
+      "percolation_threshold": 0.35
+    }
+  },
+  {
+    "event_id": "casc_059",
+    "fault_type": "traffic_spike",
+    "target_component": "otel_collector",
+    "start_offset_s": 107.523,
+    "duration_s": 0.5,
+    "intensity": 0.6314,
+    "seed": 3374039411,
+    "generation_mode": "cascade",
+    "parent_event_id": "casc_028",
+    "metadata": {
+      "hop": 2,
+      "p_transmit": 0.5051,
+      "percolation_threshold": 0.35
+    }
+  }
+]

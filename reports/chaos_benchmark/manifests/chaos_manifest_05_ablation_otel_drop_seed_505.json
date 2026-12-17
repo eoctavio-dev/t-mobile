@@ -1,0 +1,128 @@
+[
+  {
+    "event_id": "ctmc_otel_collector_drop_001",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 2.315,
+    "duration_s": 3.72,
+    "intensity": 0.45,
+    "seed": 3317987263,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_002",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 6.035,
+    "duration_s": 6.047,
+    "intensity": 0.95,
+    "seed": 3077301098,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_003",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 17.053,
+    "duration_s": 3.17,
+    "intensity": 0.45,
+    "seed": 2101804733,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_004",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 21.115,
+    "duration_s": 6.395,
+    "intensity": 0.45,
+    "seed": 2696206334,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_005",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 34.913,
+    "duration_s": 1.534,
+    "intensity": 0.45,
+    "seed": 1904695199,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_006",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 56.047,
+    "duration_s": 3.685,
+    "intensity": 0.45,
+    "seed": 1792182424,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_007",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 98.292,
+    "duration_s": 0.573,
+    "intensity": 0.45,
+    "seed": 1885990943,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_008",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 98.865,
+    "duration_s": 1.645,
+    "intensity": 0.95,
+    "seed": 3317618170,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_009",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 103.933,
+    "duration_s": 2.881,
+    "intensity": 0.45,
+    "seed": 1641325806,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  }
+]

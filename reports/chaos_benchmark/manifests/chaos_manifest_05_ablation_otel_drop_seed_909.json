@@ -1,0 +1,100 @@
+[
+  {
+    "event_id": "ctmc_otel_collector_drop_001",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 3.295,
+    "duration_s": 1.013,
+    "intensity": 0.45,
+    "seed": 3588082833,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_002",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 8.166,
+    "duration_s": 2.879,
+    "intensity": 0.45,
+    "seed": 370544726,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_003",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 11.046,
+    "duration_s": 2.351,
+    "intensity": 0.95,
+    "seed": 3112356105,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_004",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 83.405,
+    "duration_s": 1.444,
+    "intensity": 0.45,
+    "seed": 2830828545,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_005",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 84.849,
+    "duration_s": 4.838,
+    "intensity": 0.95,
+    "seed": 1608922274,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_006",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 112.761,
+    "duration_s": 5.707,
+    "intensity": 0.45,
+    "seed": 2936075897,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_otel_collector_drop_007",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 118.468,
+    "duration_s": 1.532,
+    "intensity": 0.95,
+    "seed": 361930893,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  }
+]

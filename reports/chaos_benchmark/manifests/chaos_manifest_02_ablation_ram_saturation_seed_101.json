@@ -1,0 +1,92 @@
+[
+  {
+    "event_id": "rel_ram_saturation_001",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 27.504,
+    "duration_s": 12.817,
+    "intensity": 0.7481,
+    "seed": 792632143,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_002",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 46.255,
+    "duration_s": 4.183,
+    "intensity": 0.7655,
+    "seed": 927730647,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_003",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 60.601,
+    "duration_s": 4.403,
+    "intensity": 0.8119,
+    "seed": 1458374483,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_004",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 81.18,
+    "duration_s": 5.815,
+    "intensity": 0.7325,
+    "seed": 3990333546,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_005",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 103.959,
+    "duration_s": 3.732,
+    "intensity": 0.5326,
+    "seed": 623017720,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_006",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 113.691,
+    "duration_s": 6.309,
+    "intensity": 0.7489,
+    "seed": 2560958954,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  }
+]

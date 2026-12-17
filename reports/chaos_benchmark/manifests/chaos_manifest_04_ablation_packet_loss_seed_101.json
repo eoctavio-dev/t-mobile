@@ -1,0 +1,92 @@
+[
+  {
+    "event_id": "rel_packet_loss_001",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 22.369,
+    "duration_s": 12.817,
+    "intensity": 0.7481,
+    "seed": 1774656693,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_002",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 36.799,
+    "duration_s": 4.183,
+    "intensity": 0.7655,
+    "seed": 29898651,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_003",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 46.838,
+    "duration_s": 4.403,
+    "intensity": 0.8119,
+    "seed": 2065146701,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_004",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 62.391,
+    "duration_s": 5.815,
+    "intensity": 0.7325,
+    "seed": 571429970,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_005",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 80.054,
+    "duration_s": 3.732,
+    "intensity": 0.5326,
+    "seed": 1442489143,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_006",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 86.425,
+    "duration_s": 15.705,
+    "intensity": 0.7489,
+    "seed": 1311103826,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  }
+]

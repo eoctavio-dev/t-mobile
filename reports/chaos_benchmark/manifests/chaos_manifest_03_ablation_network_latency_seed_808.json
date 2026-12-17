@@ -1,0 +1,77 @@
+[
+  {
+    "event_id": "rel_network_latency_001",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 12.409,
+    "duration_s": 10.041,
+    "intensity": 0.6141,
+    "seed": 2898087659,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_002",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 73.599,
+    "duration_s": 4.127,
+    "intensity": 0.6422,
+    "seed": 926693601,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_003",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 83.996,
+    "duration_s": 7.02,
+    "intensity": 0.3569,
+    "seed": 1632655441,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_004",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 90.147,
+    "duration_s": 4.154,
+    "intensity": 0.6892,
+    "seed": 695512114,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  },
+  {
+    "event_id": "rel_network_latency_005",
+    "fault_type": "network_latency",
+    "target_component": "storage_sink",
+    "start_offset_s": 95.133,
+    "duration_s": 18.021,
+    "intensity": 0.6913,
+    "seed": 3487060564,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.2,
+      "weibull_lambda": 24.0
+    }
+  }
+]
