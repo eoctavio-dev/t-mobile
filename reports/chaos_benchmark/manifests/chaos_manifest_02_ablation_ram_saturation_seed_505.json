@@ -1,0 +1,47 @@
+[
+  {
+    "event_id": "rel_ram_saturation_001",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 9.62,
+    "duration_s": 9.502,
+    "intensity": 0.771,
+    "seed": 4102145824,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_002",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 29.88,
+    "duration_s": 13.239,
+    "intensity": 0.3863,
+    "seed": 3609152713,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  },
+  {
+    "event_id": "rel_ram_saturation_003",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 98.535,
+    "duration_s": 10.416,
+    "intensity": 0.6714,
+    "seed": 1440059957,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.6,
+      "weibull_lambda": 30.0
+    }
+  }
+]

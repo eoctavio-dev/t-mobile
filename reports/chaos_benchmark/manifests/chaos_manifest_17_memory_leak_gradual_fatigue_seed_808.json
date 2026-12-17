@@ -1,0 +1,62 @@
+[
+  {
+    "event_id": "det_001",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 15.0,
+    "duration_s": 17.5,
+    "intensity": 0.35,
+    "seed": 2561684183,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "det_002",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 33.0,
+    "duration_s": 17.5,
+    "intensity": 0.49,
+    "seed": 1585576000,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "det_003",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 51.0,
+    "duration_s": 17.5,
+    "intensity": 0.63,
+    "seed": 856694531,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "det_004",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 69.0,
+    "duration_s": 17.5,
+    "intensity": 0.77,
+    "seed": 2443708898,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  },
+  {
+    "event_id": "det_005",
+    "fault_type": "ram_saturation",
+    "target_component": "agent_worker",
+    "start_offset_s": 87.0,
+    "duration_s": 17.5,
+    "intensity": 0.91,
+    "seed": 2417419516,
+    "generation_mode": "deterministic",
+    "parent_event_id": null,
+    "metadata": {}
+  }
+]

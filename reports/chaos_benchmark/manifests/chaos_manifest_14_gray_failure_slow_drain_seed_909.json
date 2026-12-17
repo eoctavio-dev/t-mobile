@@ -1,0 +1,86 @@
+[
+  {
+    "event_id": "ctmc_gray_failure_brownout_001",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 2.562,
+    "duration_s": 4.221,
+    "intensity": 0.45,
+    "seed": 3588082833,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_002",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 9.785,
+    "duration_s": 11.996,
+    "intensity": 0.45,
+    "seed": 370544726,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_003",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 21.781,
+    "duration_s": 3.135,
+    "intensity": 0.95,
+    "seed": 3112356105,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_004",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 79.367,
+    "duration_s": 6.016,
+    "intensity": 0.45,
+    "seed": 2830828545,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_005",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 85.383,
+    "duration_s": 6.45,
+    "intensity": 0.95,
+    "seed": 1608922274,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DOWN"
+    }
+  },
+  {
+    "event_id": "ctmc_gray_failure_brownout_006",
+    "fault_type": "gray_failure_brownout",
+    "target_component": "agent_worker",
+    "start_offset_s": 109.78,
+    "duration_s": 10.22,
+    "intensity": 0.45,
+    "seed": 2936075897,
+    "generation_mode": "ctmc",
+    "parent_event_id": null,
+    "metadata": {
+      "markov_state": "DEGRADED"
+    }
+  }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "event_id": "rel_instance_crash_001",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 46.245,
+    "duration_s": 9.819,
+    "intensity": 0.8625,
+    "seed": 188073332,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_002",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 76.333,
+    "duration_s": 5.166,
+    "intensity": 0.9593,
+    "seed": 3508365609,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_003",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 89.894,
+    "duration_s": 11.124,
+    "intensity": 0.9258,
+    "seed": 1729021313,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  }
+]

@@ -1,0 +1,100 @@
+[
+  {
+    "event_id": "hwk_rate_limit_429_001",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 11.399,
+    "duration_s": 1.56,
+    "intensity": 0.575,
+    "seed": 4130074017,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_002",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 12.902,
+    "duration_s": 3.157,
+    "intensity": 0.8687,
+    "seed": 1580853330,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_003",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 18.193,
+    "duration_s": 0.869,
+    "intensity": 0.8933,
+    "seed": 2715497672,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_004",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 18.644,
+    "duration_s": 0.5,
+    "intensity": 1.0,
+    "seed": 3127401953,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_005",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 19.262,
+    "duration_s": 6.751,
+    "intensity": 0.8945,
+    "seed": 1187067332,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_006",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 19.846,
+    "duration_s": 37.701,
+    "intensity": 1.0,
+    "seed": 3092575906,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_007",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 21.087,
+    "duration_s": 6.626,
+    "intensity": 0.855,
+    "seed": 1224612898,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  }
+]

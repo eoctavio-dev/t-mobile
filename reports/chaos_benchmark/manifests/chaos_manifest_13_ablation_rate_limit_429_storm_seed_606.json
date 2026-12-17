@@ -1,0 +1,30 @@
+[
+  {
+    "event_id": "hwk_rate_limit_429_001",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 8.79,
+    "duration_s": 6.036,
+    "intensity": 0.748,
+    "seed": 2499876536,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  },
+  {
+    "event_id": "hwk_rate_limit_429_002",
+    "fault_type": "rate_limit_429",
+    "target_component": "mcp_server",
+    "start_offset_s": 46.044,
+    "duration_s": 7.65,
+    "intensity": 0.6739,
+    "seed": 297749584,
+    "generation_mode": "hawkes",
+    "parent_event_id": null,
+    "metadata": {
+      "branching_ratio": 0.8
+    }
+  }
+]

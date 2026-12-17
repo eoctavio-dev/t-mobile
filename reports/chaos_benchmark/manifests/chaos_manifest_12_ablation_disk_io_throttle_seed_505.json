@@ -1,0 +1,47 @@
+[
+  {
+    "event_id": "rel_disk_io_throttle_001",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 10.188,
+    "duration_s": 9.502,
+    "intensity": 0.8666,
+    "seed": 892144341,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_002",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 30.515,
+    "duration_s": 13.239,
+    "intensity": 0.623,
+    "seed": 238536201,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_003",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 90.545,
+    "duration_s": 10.416,
+    "intensity": 0.8035,
+    "seed": 1439620733,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  }
+]

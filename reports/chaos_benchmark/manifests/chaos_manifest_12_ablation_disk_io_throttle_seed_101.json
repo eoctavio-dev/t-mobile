@@ -1,0 +1,92 @@
+[
+  {
+    "event_id": "rel_disk_io_throttle_001",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 25.919,
+    "duration_s": 12.817,
+    "intensity": 0.8521,
+    "seed": 627512280,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_002",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 45.042,
+    "duration_s": 4.183,
+    "intensity": 0.8631,
+    "seed": 1281442068,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_003",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 59.768,
+    "duration_s": 4.403,
+    "intensity": 0.8926,
+    "seed": 3452151290,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_004",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 80.082,
+    "duration_s": 5.815,
+    "intensity": 0.8422,
+    "seed": 3252447049,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_005",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 102.404,
+    "duration_s": 3.732,
+    "intensity": 0.7156,
+    "seed": 1123289067,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  },
+  {
+    "event_id": "rel_disk_io_throttle_006",
+    "fault_type": "disk_io_throttle",
+    "target_component": "otel_collector",
+    "start_offset_s": 112.789,
+    "duration_s": 7.211,
+    "intensity": 0.8526,
+    "seed": 3519529160,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.8,
+      "weibull_lambda": 28.0
+    }
+  }
+]

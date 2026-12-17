@@ -38,7 +38,13 @@ def infer_fault_from_filename(path: Path, data: dict):
 def load_1k_summaries(reports_dir: Path):
     groups = defaultdict(list)
     for path in sorted(reports_dir.glob("summary_idSeed_*.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            raw = path.read_text(encoding="utf-8").strip()
+            if not raw:
+                continue
+            data = json.loads(raw)
+        except Exception:
+            continue
         stem = path.stem.replace("summary_idSeed_", "")
         if (
             int(data.get("agents_count", 0)) != 1000
@@ -61,10 +67,10 @@ def score_group(runs):
     total_req = sum(r.get("requests", 0) for r in runs) or 1
     accepted = sum(r.get("accepted", 0) for r in runs)
     success_rate = accepted / total_req
-    avg_p50 = sum(float(r.get("http_p50_ms", 0.0)) for r in runs) / len(runs)
-    avg_p95 = sum(float(r.get("http_p95_ms", 0.0)) for r in runs) / len(runs)
-    avg_p99 = sum(float(r.get("http_p99_ms", 0.0)) for r in runs) / len(runs)
-    avg_corr = sum(float(r.get("correlation_rate", 0.0)) for r in runs) / len(runs)
+    avg_p50 = sum(float(r.get("http_p50_ms") or 0.0) for r in runs) / len(runs)
+    avg_p95 = sum(float(r.get("http_p95_ms") or 0.0) for r in runs) / len(runs)
+    avg_p99 = sum(float(r.get("http_p99_ms") or 0.0) for r in runs) / len(runs)
+    avg_corr = sum(float(r.get("correlation_rate") or 0.0) for r in runs) / len(runs)
 
     resilience_score = (
         (success_rate * 100.0)

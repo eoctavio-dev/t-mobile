@@ -1,0 +1,109 @@
+gcloud compute instances get-serial-port-output geap-v16-runner \
+  --project=t-mobile-geap-sbox \
+  --zone=us-central1-a | grep -E "campaigns/enqueue|accepted|STARTUP-OK|Progreso base|TRIGGER" | tail -n 15 && \
+bq --project_id="t-mobile-geap-sbox" query --use_legacy_sql=false '
+SELECT campaign_id, status, COUNT(*) AS corridas, MAX(finished_at) AS ultima_finalizada
+FROM (
+  SELECT * EXCEPT(rn) FROM (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY campaign_id, experiment_id ORDER BY queued_at DESC, finished_at DESC) AS rn
+    FROM `t-mobile-geap-sbox.geap_v16_lab.control_executions`
+  ) WHERE rn = 1
+)
+GROUP BY campaign_id, status
+ORDER BY campaign_id, status;
+'
+
+
+gcloud compute instances get-serial-port-output geap-v16-runner \
+  --project=t-mobile-geap-sbox \
+  --zone=us-central1-a | grep -E "TRIGGER|STARTUP-OK|enqueued" | tail -n 15 && \
+bq --project_id="t-mobile-geap-sbox" query --use_legacy_sql=false '
+SELECT campaign_id, status, COUNT(*) AS corridas, MAX(finished_at) AS ultima_finalizada
+FROM (
+  SELECT * EXCEPT(rn) FROM (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY campaign_id, experiment_id ORDER BY queued_at DESC, finished_at DESC) AS rn
+    FROM `t-mobile-geap-sbox.geap_v16_lab.control_executions`
+  ) WHERE rn = 1
+)
+GROUP BY campaign_id, status
+ORDER BY campaign_id, status;
+'
+
+
+echo "=== Evolutivo 50k (meta: 180) ===" && \
+gcloud storage ls "gs://t-mobile-geap-sbox-datasets/v16_evolutionary_50k_full_seeds/reports/*.json" 2>/dev/null | wc -l && \
+echo "=== Full-Factorial 20k (meta: 825) ===" && \
+gcloud storage ls "gs://t-mobile-geap-sbox-datasets/v16_full_factorial_20k/reports/*.json" 2>/dev/null | wc -l
+
+
+
+gcloud compute instances get-serial-port-output geap-v16-runner \
+  --project=t-mobile-geap-sbox \
+  --zone=us-central1-a | grep -E "Copying file://reports|evolutionary_50k|91|92" | tail -n 10
+
+
+
+
+
+
+  python3 - << 'PYEOF'
+import json
+import subprocess
+
+def count_gcs(pattern: str) -> int:
+    res = subprocess.run(["gcloud", "storage", "ls", pattern], capture_output=True, text=True)
+    if res.returncode != 0:
+        return 0
+    return len([line for line in res.stdout.strip().splitlines() if line.strip()])
+
+evo_done = count_gcs("gs://t-mobile-geap-sbox-datasets/v16_evolutionary_50k_full_seeds/reports/*.json")
+ff_done = count_gcs("gs://t-mobile-geap-sbox-datasets/v16_full_factorial_20k/reports/*.json")
+chaos_manifests = count_gcs("gs://t-mobile-geap-sbox-datasets/v16_chaos_stochastic_paired_v1/manifests/*.json")
+
+# Leer total de corridas registradas en el reporte de caos
+chaos_runs = 0
+res_chaos = subprocess.run(
+    ["gcloud", "storage", "cat", "gs://t-mobile-geap-sbox-datasets/v16_chaos_stochastic_paired_v1/reports/chaos_pareto_resilience_report.json"],
+    capture_output=True, text=True
+)
+if res_chaos.returncode == 0 and res_chaos.stdout.strip():
+    data = json.loads(res_chaos.stdout)
+    chaos_runs = int(data.get("total_paired_runs", 0))
+
+rows = [
+    ("1. Base 1k (local/GCS)", 275, 275, 0),
+    ("2. Evolutivo 50k (v16_evolutionary_50k_full_seeds)", evo_done, 180, max(0, 180 - evo_done)),
+    ("3. Full-Factorial 20k (v16_full_factorial_20k)", ff_done, 825, max(0, 825 - ff_done)),
+    ("4. Caos Emparejado (18 esc × 3 arq × 10 seeds)", chaos_runs, 540, max(0, 540 - chaos_runs)),
+]
+
+print(f"{'Campaña':<50} | {'Listas':>6} | {'Meta':>6} | {'Pendientes':>10}")
+print("-" * 82)
+for name, done, target, pending in rows:
+    print(f"{name:<50} | {done:>6} | {target:>6} | {pending:>10}")
+print("-" * 82)
+tot_done = sum(r[1] for r in rows)
+tot_target = sum(r[2] for r in rows)
+tot_pend = sum(r[3] for r in rows)
+print(f"{'TOTAL GLOBAL':<50} | {tot_done:>6} | {tot_target:>6} | {tot_pend:>10}")
+print(f"\nManifiestos de caos congelados en GCS: {chaos_manifests} archivos (180 esperados: 18 escenarios × 10 semillas)")
+PYEOF
+
+
+echo "=== 1. COLA BIGQUERY ==="
+bq query --use_legacy_sql=false --project_id=t-mobile-geap-sbox '
+SELECT campaign_id, status, COUNT(*) AS total, MAX(started_at) AS ultimo_inicio
+FROM `t-mobile-geap-sbox.geap_v16_lab.control_executions`
+GROUP BY 1, 2 ORDER BY 1, 2'
+
+echo -e "\n=== 2. CONTEO EN CLOUD STORAGE ==="
+echo -n "Evolutivo 50k (meta 180): "
+gcloud storage ls "gs://t-mobile-geap-sbox-datasets/v16_evolutionary_50k_full_seeds/reports/*.json" 2>/dev/null | wc -l
+
+echo -n "Full-Factorial 20k (meta 825): "
+gcloud storage ls "gs://t-mobile-geap-sbox-datasets/v16_full_factorial_20k/reports/*.json" 2>/dev/null | wc -l
+
+echo -e "\n=== 3. ÚLTIMOS 5 REPORTES SUBIDOS A GCS ==="
+gcloud storage ls -l "gs://t-mobile-geap-sbox-datasets/v16_evolutionary_50k_full_seeds/reports/*.json" \
+  "gs://t-mobile-geap-sbox-datasets/v16_full_factorial_20k/reports/*.json" 2>/dev/null \
+  | grep -v "TOTAL:" | sort -k2 | tail -n 5

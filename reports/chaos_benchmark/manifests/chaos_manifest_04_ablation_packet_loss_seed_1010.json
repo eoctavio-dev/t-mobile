@@ -1,0 +1,47 @@
+[
+  {
+    "event_id": "rel_packet_loss_001",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 27.21,
+    "duration_s": 9.457,
+    "intensity": 0.3999,
+    "seed": 2477748689,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_002",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 47.876,
+    "duration_s": 3.448,
+    "intensity": 0.7873,
+    "seed": 917707620,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  },
+  {
+    "event_id": "rel_packet_loss_003",
+    "fault_type": "packet_loss",
+    "target_component": "storage_sink",
+    "start_offset_s": 57.275,
+    "duration_s": 11.507,
+    "intensity": 0.6532,
+    "seed": 2574672149,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.25,
+      "weibull_lambda": 25.0
+    }
+  }
+]

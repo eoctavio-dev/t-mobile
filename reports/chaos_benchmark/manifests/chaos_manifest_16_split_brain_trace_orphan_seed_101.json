@@ -1,0 +1,44 @@
+[
+  {
+    "event_id": "corr_003",
+    "fault_type": "network_latency",
+    "target_component": "otel_collector",
+    "start_offset_s": 27.629,
+    "duration_s": 25.724,
+    "intensity": 0.5329,
+    "seed": 3098118773,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.9
+    }
+  },
+  {
+    "event_id": "corr_002",
+    "fault_type": "packet_loss",
+    "target_component": "otel_collector",
+    "start_offset_s": 28.527,
+    "duration_s": 27.723,
+    "intensity": 0.6709,
+    "seed": 4038888920,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.9
+    }
+  },
+  {
+    "event_id": "corr_001",
+    "fault_type": "otel_collector_drop",
+    "target_component": "otel_collector",
+    "start_offset_s": 29.131,
+    "duration_s": 25.947,
+    "intensity": 0.5482,
+    "seed": 3739408721,
+    "generation_mode": "correlated",
+    "parent_event_id": null,
+    "metadata": {
+      "correlation_rho": 0.9
+    }
+  }
+]

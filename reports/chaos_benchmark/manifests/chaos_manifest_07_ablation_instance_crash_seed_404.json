@@ -1,0 +1,92 @@
+[
+  {
+    "event_id": "rel_instance_crash_001",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 4.777,
+    "duration_s": 4.034,
+    "intensity": 0.8999,
+    "seed": 432447323,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_002",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 29.331,
+    "duration_s": 8.968,
+    "intensity": 0.9298,
+    "seed": 3948243409,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_003",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 43.421,
+    "duration_s": 9.074,
+    "intensity": 0.8776,
+    "seed": 351334356,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_004",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 55.549,
+    "duration_s": 7.42,
+    "intensity": 0.9113,
+    "seed": 1459320052,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_005",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 73.771,
+    "duration_s": 4.889,
+    "intensity": 0.9724,
+    "seed": 2618739880,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  },
+  {
+    "event_id": "rel_instance_crash_006",
+    "fault_type": "instance_crash",
+    "target_component": "agent_worker",
+    "start_offset_s": 110.1,
+    "duration_s": 9.9,
+    "intensity": 0.9321,
+    "seed": 1325373583,
+    "generation_mode": "weibull_lognormal",
+    "parent_event_id": null,
+    "metadata": {
+      "weibull_k": 1.1,
+      "weibull_lambda": 42.0
+    }
+  }
+]
