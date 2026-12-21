@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GEAP v17</title>
+  <style>
+    body{font:16px system-ui;background:#0f172a;color:#e2e8f0;margin:2rem}
+    fieldset{border:1px solid #475569;margin:1rem 0;padding:1rem}
+    label{display:block;margin:.4rem 0} input,select,button{padding:.4rem;margin:.2rem}
+    button{cursor:pointer} #notice{color:#fbbf24;white-space:pre-wrap}
+    .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  </style>
+</head>
+<body>
+  <h1>GEAP v17</h1>
+  <p id="notice">Cargando estado...</p>
+  <form id="form">
+    <label>Modo
+      <select id="mode"><option value="single">Escenario único</option><option value="combo">Combo</option><option value="all">Todos</option></select>
+    </label>
+    <fieldset><legend>Escenarios</legend><div class="choices" id="scenarios"></div></fieldset>
+    <fieldset><legend>Arquitecturas</legend><div class="choices" id="architectures"></div></fieldset>
+    <label>Niveles de agentes (separados por comas)<input id="tiers" value="2500,5000,10000,15000"></label>
+    <label>Tráfico <select id="traffic"></select></label>
+    <label>Semilla <input id="seed" type="number" value="42" required></label>
+    <label>SLA P95 (ms) <input id="sla" type="number" min="0.01" value="500" step="any" required></label>
+    <label>Umbral backlog <input id="backlog" type="number" min="0" value="50" step="any" required></label>
+    <button type="submit">Iniciar corrida</button>
+    <button type="button" id="stop">Detener</button>
+    <a href="/api/export/json">Exportar JSON</a> | <a href="/api/export/csv">Exportar CSV</a>
+  </form>
+  <script>
+    const notice = document.querySelector('#notice');
+    function showChoices(id, values) {
+      const box = document.getElementById(id);
+      values.forEach(value => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox'; input.value = value;
+        label.append(input, document.createTextNode(value)); box.append(label);
+      });
+    }
+    function selected(id) {
+      return [...document.querySelectorAll(`#${id} input:checked`)].map(input => input.value);
+    }
+    async function send(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+      return data;
+    }
+    async function initialize() {
+      try {
+        const metadata = await send('/api/metadata');
+        showChoices('scenarios', metadata.scenarios);
+        showChoices('architectures', metadata.architectures);
+        const traffic = document.querySelector('#traffic');
+        metadata.traffic_shapes.forEach(value => traffic.add(new Option(value, value)));
+        const events = new EventSource('/api/stream');
+        events.onmessage = event => {
+          try {
+            const state = JSON.parse(event.data);
+            notice.textContent = `${state.status}: ${state.reason}`;
+          } catch (error) {
+            notice.textContent = `Error al leer el estado: ${error.message}`;
+          }
+        };
+        events.onerror = () => { notice.textContent = 'Conexión de monitoreo interrumpida; reconectando.'; };
+      } catch (error) { notice.textContent = `Error: ${error.message}`; }
+    }
+    document.querySelector('#form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const config = {
+        mode: document.querySelector('#mode').value, scenarios: selected('scenarios'),
+        architectures: selected('architectures'),
+        agent_tiers: document.querySelector('#tiers').value.split(',').map(value => Number(value.trim())),
+        traffic_shape: document.querySelector('#traffic').value,
+        seed: Number(document.querySelector('#seed').value),
+        p95_sla_ms: Number(document.querySelector('#sla').value),
+        backlog_threshold: Number(document.querySelector('#backlog').value)
+      };
+      try { await send('/api/start', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(config)}); }
+      catch (error) { notice.textContent = `Error: ${error.message}`; }
+    });
+    document.querySelector('#stop').addEventListener('click', async () => {
+      try { await send('/api/stop', {method:'POST'}); }
+      catch (error) { notice.textContent = `Error: ${error.message}`; }
+    });
+    initialize();
+  </script>
+</body>
+</html>
