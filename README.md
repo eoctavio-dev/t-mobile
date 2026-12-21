@@ -7,6 +7,18 @@ una aplicación FastAPI con un endpoint de salud.
 
 - Python 3.11
 
+## GEAP v17: detector de degradación
+
+`v17.breaking_point` proporciona un detector por arquitectura para muestras
+observadas. Identifica tres muestras consecutivas sobre el SLA de P95, tres
+muestras de backlog sobre el umbral sin descenso, aceptación inferior al 99 %
+o pérdida de trazas superior al umbral configurado. Los valores ausentes no
+cuentan como degradación; los cambios de escenario o tier y los intervalos
+faltantes reinician las secuencias. El primer punto detectado se conserva.
+
+Este componente aún no implementa la API v17, la ejecución real de los
+escenarios ni la persistencia o recuperación en GCP.
+
 ## Preparación
 
 Desde la raíz del proyecto:
