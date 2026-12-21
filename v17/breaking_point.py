@@ -44,7 +44,12 @@ class BreakingPointDetector:
     def observe(self, sample: Sample) -> dict[str, object] | None:
         if not sample.scenario or sample.agents_count <= 0 or sample.second < 0:
             raise ValueError("Invalid scenario, agent count or timestamp")
-        for value in (sample.p95_ms, sample.backlog, sample.accepted_pct, sample.trace_loss_pct):
+        for value in (
+            sample.p95_ms,
+            sample.backlog,
+            sample.accepted_pct,
+            sample.trace_loss_pct,
+        ):
             if value is not None and (not math.isfinite(value) or value < 0):
                 raise ValueError("Measurements must be finite and non-negative")
         for value in (sample.accepted_pct, sample.trace_loss_pct):
@@ -72,7 +77,7 @@ class BreakingPointDetector:
             self._backlogs.clear()
         else:
             self._backlogs.append(sample.backlog)
-            self._backlogs = self._backlogs[-self.sustained_samples:]
+            self._backlogs = self._backlogs[-self.sustained_samples :]
 
         reason = None
         if self._latency_streak >= self.sustained_samples:
@@ -85,7 +90,10 @@ class BreakingPointDetector:
             reason = "backlog_not_draining"
         elif sample.accepted_pct is not None and sample.accepted_pct < 99:
             reason = "accepted_below_99_pct"
-        elif sample.trace_loss_pct is not None and sample.trace_loss_pct > self.trace_loss_threshold_pct:
+        elif (
+            sample.trace_loss_pct is not None
+            and sample.trace_loss_pct > self.trace_loss_threshold_pct
+        ):
             reason = "trace_loss_above_threshold"
 
         if reason and self.first is None:
@@ -95,6 +103,7 @@ class BreakingPointDetector:
                 "second": sample.second,
                 "p95_ms": sample.p95_ms,
                 "backlog": sample.backlog,
+                "accepted_pct": sample.accepted_pct,
                 "fault_phase": sample.fault_phase,
                 "reason": reason,
             }

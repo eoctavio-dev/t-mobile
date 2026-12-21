@@ -14,10 +14,28 @@ observadas. Identifica tres muestras consecutivas sobre el SLA de P95, tres
 muestras de backlog sobre el umbral sin descenso, aceptación inferior al 99 %
 o pérdida de trazas superior al umbral configurado. Los valores ausentes no
 cuentan como degradación; los cambios de escenario o tier y los intervalos
-faltantes reinician las secuencias. El primer punto detectado se conserva.
+faltantes reinician las secuencias. El primer punto detectado se conserva e
+incluye el porcentaje de aceptación observado, o `null` si no está disponible.
 
-Este componente aún no implementa la API v17, la ejecución real de los
-escenarios ni la persistencia o recuperación en GCP.
+La interfaz preliminar se inicia con `uvicorn v17.app:app`. Expone el catálogo
+de escenarios, arquitecturas y perfiles, pero **no ejecuta campañas**:
+`POST /api/start` devuelve 503 hasta que exista un motor real instrumentado.
+El catálogo de escenarios procede del simulador v16 y no demuestra que esas
+fallas puedan inyectarse en infraestructura real. Tampoco se ha implementado
+la persistencia en GCS, la recuperación ni el ranking.
+
+El diseño solicitado utiliza estado en memoria: una instancia de Cloud Run
+puede terminar o reiniciarse y perder una corrida antes de subirla a GCS;
+el almacenamiento histórico al finalizar no proporciona recuperación. Un
+servicio público sin autenticación permitiría a cualquier persona iniciar
+cargas cuando se habilite el motor. No desplegar ni habilitar ejecuciones
+sin revisar esos riesgos y los límites operativos.
+
+El contexto de construcción para `v17/Dockerfile` es la raíz del repositorio:
+`docker build -f v17/Dockerfile -t geap-v17 .`. Tras completar y validar el
+motor, el despliegue solicitado sería en `t-mobile-geap-sbox`, región
+`us-central1`, con `--allow-unauthenticated --no-cpu-throttling --timeout 3600
+--memory 2Gi --cpu 2`; todavía no se ha desplegado.
 
 ## Preparación
 

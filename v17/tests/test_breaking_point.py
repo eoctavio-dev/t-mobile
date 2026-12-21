@@ -27,10 +27,13 @@ def test_sustained_latency_and_first_result_are_preserved() -> None:
 
 def test_latency_streak_resets_for_gaps_and_tier_changes() -> None:
     d = detector()
-    for s in (sample(0, p95_ms=600), sample(2, p95_ms=600),
-              sample(3, p95_ms=600, agents_count=5000),
-              sample(4, p95_ms=None, agents_count=5000),
-              sample(5, p95_ms=600, agents_count=5000)):
+    for s in (
+        sample(0, p95_ms=600),
+        sample(2, p95_ms=600),
+        sample(3, p95_ms=600, agents_count=5000),
+        sample(4, p95_ms=None, agents_count=5000),
+        sample(5, p95_ms=600, agents_count=5000),
+    ):
         assert d.observe(s) is None
 
 
@@ -53,11 +56,17 @@ def test_backlog_must_not_drain_for_three_consecutive_samples() -> None:
 def test_single_sample_conditions(changes: dict[str, float], reason: str) -> None:
     result = detector().observe(sample(0, **changes))
     assert result is not None and result["reason"] == reason
+    assert result["accepted_pct"] == changes.get("accepted_pct", 100)
 
 
 def test_missing_values_are_not_degradation_and_invalid_values_fail() -> None:
     d = detector()
-    assert d.observe(sample(0, p95_ms=None, backlog=None, accepted_pct=None, trace_loss_pct=None)) is None
+    assert (
+        d.observe(
+            sample(0, p95_ms=None, backlog=None, accepted_pct=None, trace_loss_pct=None)
+        )
+        is None
+    )
     with pytest.raises(ValueError):
         d.observe(sample(1, accepted_pct=101))
     with pytest.raises(ValueError):
